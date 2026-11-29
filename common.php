@@ -492,6 +492,7 @@ trait StubsCommonLib
                 $ret = $ret[$v];
             }
         } else {
+            $ret = $dflt;
             $b = false;
         }
         if (is_null($fnd) == false) {
