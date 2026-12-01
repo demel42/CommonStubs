@@ -39,6 +39,9 @@ inspired by Nall-chan (https://github.com/Nall-chan/IPSSqueezeBox/blob/6bbdccc23
 
 `bool OAuthIsUsed(string $ident)`<br>
 `void RegisterOAuth(string $ident)`<br>
+`string GetOAuthState(int $lifetime = 3600)`<br>
+`bool CheckOAuthState(string $state, int $lifetime = 3600)`<br>
+`void ClearOAuthState()`<br>
 <br>
 
 `mixed GetArrayElem(array $data, string $var, mixed $dflt, bool &$fnd = null)`<br>

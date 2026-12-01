@@ -460,6 +460,52 @@ trait StubsCommonLib
         }
     }
 
+    // liefert den OAuth-state für den Login-Link (Parameter "state" der authorize-URL);
+    // ein noch gültiger, unbenutzter state wird wiederverwendet, damit ein erneut aufgebautes
+    // Formular einen bereits geöffneten Login-Link nicht ungültig macht
+    private function GetOAuthState(int $lifetime = 3600)
+    {
+        $jstate = @json_decode($this->GetBuffer('OAuthState'), true);
+        $state = $jstate['state'] ?? '';
+        $tstamp = $jstate['tstamp'] ?? 0;
+        if ($state == '' || $tstamp < time() - $lifetime) {
+            $state = bin2hex(random_bytes(16));
+            $tstamp = time();
+            $this->SetBuffer('OAuthState', json_encode(['state' => $state, 'tstamp' => $tstamp]));
+            $this->SendDebug(__FUNCTION__, 'new state, valid until ' . date('d.m.y H:i:s', $tstamp + $lifetime), 0);
+        }
+        return $state;
+    }
+
+    // prüft den state des OAuth-Callbacks (vor dem Abruf des Tokens). Der state wird hier nicht
+    // verbraucht, weil ein Callback mehrfach eintreffen kann (z.B. zusätzlicher Abruf durch eine
+    // Link-Vorschau des Browsers); nach erfolgreichem Abruf des Tokens ClearOAuthState() aufrufen,
+    // dann wird ein erneut geladener alter Callback abgewiesen, ohne den Instanz-Status zu ändern
+    private function CheckOAuthState(string $state, int $lifetime = 3600)
+    {
+        $jstate = @json_decode($this->GetBuffer('OAuthState'), true);
+        $expected = $jstate['state'] ?? '';
+        $tstamp = $jstate['tstamp'] ?? 0;
+        if ($expected == '' || hash_equals($expected, $state) == false) {
+            $this->SendDebug(__FUNCTION__, 'state mismatch (unknown or already used)', 0);
+            $this->LogMessage('OAuth callback rejected: state is unknown or has already been used', KL_NOTIFY);
+            return false;
+        }
+        if ($tstamp < time() - $lifetime) {
+            $this->SendDebug(__FUNCTION__, 'state expired', 0);
+            $this->LogMessage('OAuth callback rejected: state is expired', KL_NOTIFY);
+            $this->SetBuffer('OAuthState', '');
+            return false;
+        }
+        return true;
+    }
+
+    // verbraucht den OAuth-state nach erfolgreichem Login
+    private function ClearOAuthState()
+    {
+        $this->SetBuffer('OAuthState', '');
+    }
+
     private function AdjustAction(string $ident, bool $mode)
     {
         @$varID = $this->GetIDForIdent($ident);
