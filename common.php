@@ -810,6 +810,7 @@ trait StubsCommonLib
                         'maximum' => 72,
                         'suffix'  => 'h',
                         'value'   => 1,
+                        'width'   => '50px',
                         'caption' => 'Duration',
                     ],
                     [
