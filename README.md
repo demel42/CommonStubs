@@ -1,174 +1,184 @@
 # CommonStubs
 
-## trait StubsCommonLib
+Gemeinsame Funktionen für IP-Symcon-Module, als `trait StubsCommonLib`.
 
-`bool SetValue(string $ident, mixed $value)`<br>
-`bool SaveValue(string $ident, mixed $value, bool &$isChanged)`<br>
-`mixed GetValue(string $ident)`<br>
-`mixed GetValueFormatted(string $ident)`<br>
+Aufgeführt sind die Funktionen, die ein Modul nutzen kann; rein interne Hilfsfunktionen der Bibliothek fehlen.
+Alle Funktionen sind `private` (Ausnahmen: `SetValue()`, `GetValue()`, `GetValueFormatted()` sind `protected`, `__get()`, `__set()`, `Translate()`, `GetConfigurationForm()` sind `public`).
+
+## Einbindung
+
+- `libs/common.php` des Moduls bindet `libs/CommonStubs/common.php` per `eval()` in einen eigenen Namespace ein (vermeidet Konflikte, wenn mehrere Module unterschiedliche Stände nutzen); in der Modul-Klasse dann `use <Namespace>\StubsCommonLib;`.
+- `__construct()` ruft `$this->CommonConstruct(__DIR__)` auf, `__destruct()` ruft `$this->CommonDestruct()` auf.
+- `Create()` registriert die Attribute `UpdateInfo` (Update-Prüfung) und `ModuleStats` (Ressourcen-Statistik), jeweils mit `json_encode([])`, bei Bedarf `DataCache`.
+- Das Modul implementiert `GetFormElements()`, `GetFormActions()` und `GetFormStatus()` (letzteres i. d. R. in `libs/local.php` auf Basis von `GetCommonFormStatus()`); daraus baut `GetConfigurationForm()` das Formular.
+- `RequestAction()` beginnt mit `if ($this->CommonRequestAction($ident, $value)) { return; }`.
+- Übersetzungen: `translation.json` aus `libs/CommonStubs/`, `libs/` und dem Modulverzeichnis werden in dieser Reihenfolge überlagert.
+
+## Statusvariablen und Variablenprofile
+
+`void SetValue(string $ident, mixed $value)` – setzt den Wert einer Statusvariable; fehlt die Variable oder passt der Wert nicht, nur ein Hinweis im Debug<br>
+`void SaveValue(string $ident, mixed $value, bool &$isChanged)` – wie `SetValue()`, setzt `$isChanged` auf `true`, wenn sich der Wert geändert hat<br>
+`mixed GetValue(string $ident)` – Wert einer Statusvariable (`false`, wenn sie fehlt)<br>
+`mixed GetValueFormatted(string $ident)` – formatierter Wert einer Statusvariable (`false`, wenn sie fehlt)<br>
+`bool AdjustAction(string $ident, bool $mode)` – Standardaktion einer Variable ein-/ausschalten; `true`, wenn sich etwas geändert hat<br>
+`bool SetVariableLogging(string $ident, int $aggregationType)` – Archivierung einer Variable einschalten (bei Änderung mit Reaggregation)<br>
+`bool UnsetVariableLogging(string $ident)` – Archivierung einer Variable ausschalten<br>
 <br>
+`void CreateVarProfile(string $ident, int $varType, string $suffix, float $min, float $max, float $stepSize, int $digits, string $icon, ?array $associations = null, ?bool $doReinstall = false)` – Variablenprofil anlegen (nur wenn es fehlt bzw. bei `$doReinstall`); Assoziationen als Liste von `['Wert' => …, 'Name' => …, 'Icon' => …, 'Farbe' => …]`<br>
+`string|false CheckVarProfile4Value(string $ident, mixed $value)` – Name der Assoziation des Profils `$ident` zu `$value`<br>
+`array GetInstallVarProfilesFormItem()` – Schaltfläche „Variablenprofile erneut einrichten“ (ruft `InstallVarProfiles(true)` des Moduls)<br>
 
-`void CreateVarProfile(string $ident, int $varType, string $suffix, float $min, float $max, float $stepSize, int $digits, string $icon, $associations = null, bool $doReinstall)`<br>
-`string CheckVarProfile4Value(string $ident, mixed $value)`<br>
+## Buffer
+
+`mixed __get(string $ident)`, `void __set(string $ident, string $value)` – Buffer als Eigenschaft (`$this->Name`), Inhalt serialisiert; Namen mit Präfix `Multi_` werden auf mehrere Buffer verteilt (inspired by Nall-chan, https://github.com/Nall-chan/IPSSqueezeBox/blob/6bbdccc23a0de51bb3fbc114cefc3acf23c27a14/libs/SqueezeBoxTraits.php)<br>
+`void SetMultiBuffer(string $ident, string $value)`, `string GetMultiBuffer(string $ident)` – Buffer für große Inhalte (aufgeteilt in Teile zu 8000 Byte)<br>
+
+## Medienobjekte
+
+`void MaintainMedia(string $ident, string $name, int $mediatyp, string $extension, bool $cached, int $position, bool $keep)` – Medienobjekt unterhalb der Instanz anlegen bzw. (`$keep = false`) löschen; Datei `media/<InstanzID>-<ident><extension>`<br>
+`void SetMediaContent(string $ident, string $content)` – Inhalt eines Medienobjekts setzen (Rohdaten, Base64-Kodierung erfolgt intern)<br>
+`string|false GetMediaContent(string $ident)` – Inhalt eines Medienobjekts (Rohdaten)<br>
+
+## WebHook und OAuth
+
+`bool HookIsUsed(string $ident)` – `true`, wenn der Hook `$ident` (z. B. `/hook/xyz`) von einer anderen Instanz belegt ist<br>
+`void RegisterHook(string $ident)` – Hook für diese Instanz registrieren (übernimmt einen fremden Eintrag)<br>
+`void UnregisterHook(string $ident)` – Hook dieser Instanz entfernen<br>
+`void CleanupHook()` – alle Hooks dieser Instanz entfernen (in `Destroy()`, nur beim endgültigen Löschen)<br>
 <br>
-
-inspired by Nall-chan (https://github.com/Nall-chan/IPSSqueezeBox/blob/6bbdccc23a0de51bb3fbc114cefc3acf23c27a14/libs/SqueezeBoxTraits.php)`<br>
-`string __get(string $name)`<br>
-`void __set(string $name, string $value)`<br>
+`bool OAuthIsUsed(string $ident)` – `true`, wenn die OAuth-ClientID von einer anderen Instanz belegt ist<br>
+`void RegisterOAuth(string $ident)` – OAuth-ClientID (Symcon-OAuth) für diese Instanz registrieren<br>
+`void UnregisterOAuth(string $ident)` – OAuth-ClientID dieser Instanz entfernen<br>
+`void CleanupOAuth()` – alle OAuth-ClientIDs dieser Instanz entfernen (in `Destroy()`, nur beim endgültigen Löschen)<br>
+`string GetOAuthState(int $lifetime = 3600)` – `state` für den Login-Link eines eigenen OAuth-Callbacks; ein noch gültiger, unbenutzter `state` wird wiederverwendet<br>
+`bool CheckOAuthState(string $state, int $lifetime = 3600)` – `state` des Callbacks prüfen (vor dem Abruf des Tokens; verbraucht ihn nicht)<br>
+`void ClearOAuthState()` – `state` nach erfolgreichem Abruf des Tokens verbrauchen<br>
 <br>
-
-`void SetMultiBuffer(string $name, string $value)`<br>
-`string GetMultiBuffer(string $name)`<br>
+`string GetConnectUrl()` – Symcon-Connect-Adresse<br>
+`int GetConnectStatus()` – Status der Connect-Instanz<br>
+`string GetConnectStatusText()` – Status von Symcon Connect als Text (für das Formular)<br>
 <br>
+`string GetMimeType(string $extension)` – MIME-Typ zu einer Dateiendung (Default `text/plain`)<br>
+`string GetUserDir(bool $absolute_path)` – Verzeichnis `user/` (bis IPS 7: `webfront/user/`)<br>
+`string GetSkinsDir(bool $absolute_path)` – Verzeichnis `skins/` (bis IPS 7: `webfront/skins/`)<br>
 
-`void MaintainMedia(string $ident, string $name, int $mediatyp, string $extension, bool $cached, int $position, bool $keep)`<br>
-`void SetMediaContent(string $ident, string $content)`<br>
-`string GetMediaContent(string $ident)`<br>
+## Hilfsfunktionen
+
+`mixed GetArrayElem(mixed $data, string $var, mixed $dflt, ?bool &$fnd = null)` – Element über einen Punkt-Pfad (z. B. `'body.homes'`), sonst `$dflt`; `$data` darf auch kein Array sein; `$fnd` zeigt, ob es gefunden wurde<br>
+`string LimitOutput(mixed $str, ?int $maxLength = null)` – Text für Debug/Ausgaben kürzen (Default: ein Zehntel von `ScriptOutputBufferLimit`); ein Array wird mit `print_r()` umgewandelt<br>
+`string MaskSecrets(mixed $str, array $secrets = [], array $fields = [])` – Geheimnisse (Token, Keys, Passwörter …) in Debug-Ausgaben durch `***` ersetzen: bekannte Werte aus `$secrets` sowie Felder mit typischen Namen (token, secret, pass, auth, cookie …) bzw. aus `$fields`; erkennt JSON, urlencoded/Query, Header, `print_r()` und XML (Details im Kommentar in `common.php`)<br>
+`void SetUnmaskSecrets(int $hours)` – `MaskSecrets()` für `$hours` Stunden abschalten (`0`: wieder maskieren); nur im Buffer, ein Neustart setzt zurück; Schalter im Formular über `GetInformationFormAction(true)`<br>
+`int GetUnmaskSecretsUntil()` – Zeitpunkt, bis zu dem nicht maskiert wird (`0`: maskiert)<br>
 <br>
-
-`bool HookIsUsed(string $ident)`<br>
-`void RegisterHook(string $ident)`<br>
+`string bool2str(bool $bval)` – `'true'`/`'false'`<br>
+`string format_float(float $number, int $dec_points = -1)` – Zahl mit höchstens `$dec_points` Nachkommastellen, Punkt als Dezimaltrenner (`-1`: so viele wie nötig)<br>
+`string seconds2duration(float $sec)` – Dauer in Sekunden als Text (z. B. `26h3m4s`, `''` bei 0)<br>
+`string msec2str(int $msec)` – Dauer in Millisekunden als Text<br>
+`string size2str(int $size)` – Größe in Byte als Text (z. B. `1.5M`)<br>
+`string bitmap2str(int $val, int $num)` – die unteren `$num` Bits als Binärtext<br>
+`int bit_set(int $val, int $bit)`, `int bit_clear(int $val, int $bit)`, `int bit_test(int $val, int $bit)` – Bit setzen, löschen, prüfen<br>
+`string HttpCode2Text(int $code)` – Text zu einem HTTP-Statuscode<br>
+`string|false RegexpPattern(string $type, bool $add_empty)` – regulärer Ausdruck für Formular-Validierung (`empty`, `hook`, `ip`, `mail`, `telno`); `$add_empty` erlaubt zusätzlich einen leeren Wert<br>
+`bool IsValidID(int $id)` – `true` für eine reale Objekt-ID (10000 … 59999)<br>
 <br>
+`array GetSystemLocation()` – Standort aus der Location-Instanz (`['latitude' => …, 'longitude' => …]`, sonst 0/0)<br>
+`array GetConfiguratorLocation(int $catID)` – Pfad der Kategorie als Liste von Namen (für `location` in Konfiguratoren)<br>
+`int GetConnectionID()` – ID der übergeordneten Instanz<br>
+`string GetModulePrefix()` – Präfix des Moduls (aus `module.json`)<br>
+`string GetModuleDir()` – Verzeichnis des Moduls (aus `CommonConstruct()`)<br>
+`string ScriptType2Name(int $scriptType)`, `string EventType2Name(int $eventType)`, `string ObjectType2Name(int $objectType)` – übersetzte Bezeichnung des Typs<br>
 
-`string GetMimeType(string $extension)`<br>
+## Übersetzung
+
+`string Translate(string $text)` – Übersetzung über die zusammengeführten `translation.json` (siehe Einbindung)<br>
+`string TranslateFormat(string $text, ?array $vars = null)` – wie `Translate()`, danach werden Platzhalter ersetzt (`['{$name}' => $wert]`)<br>
+`array GetTranslations()` – alle zusammengeführten Übersetzungen<br>
+`string GetTranslationInfo()` – genutzte Sprache als Text (für die Instanz-Information)<br>
+
+## Status
+
+`void MaintainStatus(int $status)` – Instanz-Status setzen, nur wenn er sich ändert (mit Debug-Ausgabe)<br>
+`string|false GetStatusText()` – Text des aktuellen Status (aus `GetFormStatus()`)<br>
+`array GetCommonFormStatus()` – Standard-Statuseinträge für `GetFormStatus()` (inkl. der eigenen Statuscodes unten)<br>
 <br>
-
-`string GetUserDir(bool $absolute_path)`<br>
-`string GetSkinsDir(bool $absolute_path)`<br>
-<br>
-
-`bool OAuthIsUsed(string $ident)`<br>
-`void RegisterOAuth(string $ident)`<br>
-`string GetOAuthState(int $lifetime = 3600)`<br>
-`bool CheckOAuthState(string $state, int $lifetime = 3600)`<br>
-`void ClearOAuthState()`<br>
-<br>
-
-`mixed GetArrayElem(array $data, string $var, mixed $dflt, bool &$fnd = null)`<br>
-`string LimitOutput(string $str, int $maxLength = null)`<br>
-`string MaskSecrets(mixed $str, array $secrets = [], array $fields = [])`<br>
-`void SetUnmaskSecrets(int $hours)`<br>
-`int GetUnmaskSecretsUntil()`<br>
-`string bool2str(bool $bval)`<br>
-`string format_float(float $number, int $dec_points)`<br>
-`string seconds2duration(float $sec)`<br>
-`string msec2str(int $msec)`<br>
-`string size2str(int $size)`<br>
-`string bitmap2str(int $val, int $len)`<br>
-`int bit_set(int $val, int $bit)`<br>
-`int bit_clear(int $val, int $bit)`<br>
-`int bit_test(int $val, int $bit)`<br>
-`string HttpCode2Text(int $code)`<br>
-<br>
-
-`array GetSystemLocation()`<br>
-<br>
-
-`array GetConfiguratorLocation(int $catID)`<br>
-`string GetConfigurationForm()`<br>
-<br>
-
-`string MaintainStatus(int $status)`<br>
-`string GetStatusText()`<br>
-<br>
-
-`array GetTranslations()`<br>
-`string GetTranslationInfo()`<br>
-`string Translate(string $text)`<br>
-`string TranslateFormat(string $text, array $vars = null)`<br>
-<br>
-
-`array GetTimerByName(string $name)`<br>
-`string PrintTimer(string $name)`<br>
-`string MaintainTimer(string $name, int $msec)`<br>
-<br>
-
-`bool AdjustAction(string $Ident, bool $Mode)`<br>
-<br>
-
-`string GetConnectUrl()`<br>
-`int GetConnectStatus()`<br>
-`string GetConnectStatusText()`<br>
-
-`int GetConnectionID()`<br>
-
-`void PopupMessage(string $text)`<br>
-
-`array GetInstallVarProfilesFormItem()`<br>
-
-`array GetModuleInfo(int $instID)`<br>
-`string InstanceInfo(int $instID)`<br>
-`array GetInformationFormAction(bool $withUnmaskSecrets = false)`<br>
-
-`string ScriptType2Name(int $scriptType)`<br>
-`string EventType2Name(int $eventType)`<br>
-`string ObjectType2Name(int $objectType)`<br>
-
-`bool CommonRequestAction(string $ident, variant $params)`<br>
-
-`string GetModulePrefix()`<br>
-
-`bool IsValidID(int $id)`<br>
-
-`void MaintainReferences(array $propertyNames)`<br>
-`void MaintainReferences4Script(string $text)`<br>
-`void MaintainReferences4Action(mixed $action)`<br>
-
-`void UnregisterMessages(array $messagesIds)`<br>
-`void RegisterObjectMessages(array $objIDs, array $messagesIds)`<br>
-
-`array ExplodeReferences(int $instID)`<br>
-`array GetReferencesFormAction()`<br>
-
-`void PushCallChain(string $func)`<br>
-`void PopCallChain(string $func)`<br>
-`string PrintCallChain(bool $complete)`<br>
-
-`string CheckPrerequisites()`<br>
-dazu bei Bedarf in module.php: `array CheckModulePrerequisites()`<br>
-`string CheckConfiguration()`<br>
-dazu bei Bedarf in module.php: `array CheckModuleConfiguration()`<br>
-`array GetCommonFormElements(string $title)`<br>
-
-`int version2num(string $version)`<br>
-`string version2str(array $info)`<br>
-`array GetModuleVersion()`<br>
-
-`string CheckUpdate()`<br>
-dazu bei Bedarf in module.php: `string CheckModuleUpdate(array $oldInfo, array $newInfo)`<br>
-`bool CompleteUpdate()`<br>
-dazu bei Bedarf in module.php: `string CompleteModuleUpdate(array $oldInfo, array $newInfo)`<br>
-`array GetCompleteUpdateFormAction()`<br>
-
-`void AddModuleActivity(string $log, int $maxLen = 20)`<br>
-`array GetModuleActivityFormAction()`<br>
-
-`void SetVariableLogging(string $ident, int $aggregationType)`<br>
-`void UnsetVariableLogging(string $ident)`<br>
-
-`void ApiCallSetInfo(array $limits, string $notes)`<br>
-`void ApiCallCollect(string $url, string $err, int $statuscode)`<br>
-`array GetApiCallStatsFormItem()`<br>
-`void ShowApiCallStats()`<br>
-`void ClearApiCallStats()`<br>
-
-`void ClearModuleStats()`<br>
-
-`void SetupDataCache(int $expires_in)`<br>
-`void RefreshDataCache()`<br>
-`array ReadDataCache()`<br>
-`void WriteDataCache(array $dataCache, int $dataTstamp)`<br>
-`array GetRefreshDataCacheFormAction()`<br>
-
-`void CommonConstruct(string $dir)`<br>
-`void CommonDestruct()`<br>
-
-`string RegexpPattern(string $type, bool $add_empty)`<br>
-
-Definierte Konstanten
+Eigene Statuscodes (statische Eigenschaften, Zugriff z. B. als `self::$IS_INVALIDCONFIG`):
 ```
-IS_INVALIDPREREQUISITES
-IS_UPDATEUNCOMPLETED
-IS_INVALIDCONFIG
-IS_NOSYMCONCONNECT
+IS_INVALIDPREREQUISITES   Systemvoraussetzungen fehlen
+IS_UPDATEUNCOMPLETED      Update nicht abgeschlossen
+IS_INVALIDCONFIG          Konfiguration fehlerhaft
+IS_NOSYMCONCONNECT        Symcon Connect nicht aktiv
 ```
+
+## Prüfungen in ApplyChanges()
+
+`string CheckPrerequisites()` – fehlende Systemvoraussetzungen als Text (`''`: alles in Ordnung)<br>
+dazu bei Bedarf in module.php: `array CheckModulePrerequisites()` – Liste der fehlenden Voraussetzungen<br>
+`string CheckConfiguration()` – Fehler der Konfiguration als Text (`''`: alles in Ordnung)<br>
+dazu bei Bedarf in module.php: `array CheckModuleConfiguration()` – Liste der Fehler<br>
+<br>
+`string|false CheckUpdate()` – ausstehende Arbeiten nach einem Modul-Update als Text (`''` bzw. `false`: nichts zu tun)<br>
+dazu bei Bedarf in module.php: `array CheckModuleUpdate(array $oldInfo, array $newInfo)` – Liste der nötigen Arbeiten<br>
+`bool CompleteUpdate()` – Update abschließen (Schaltfläche „Update abschließen“)<br>
+dazu bei Bedarf in module.php: `string|false CompleteModuleUpdate(array $oldInfo, array $newInfo)` – Arbeiten ausführen; Fehlertext oder `false`<br>
+`int version2num(mixed $version)` – Version (Text oder `['Version' => …]`) als vergleichbare Zahl<br>
+`string version2str(array $info)` – Version, Build und Datum als Text<br>
+`string GetModuleVersion()` – Version, mit der die Instanz zuletzt lief<br>
+
+## Konfigurationsformular
+
+`string GetConfigurationForm()` – Formular aus `GetFormElements()`, `GetFormActions()`, `GetFormStatus()` und den Übersetzungen<br>
+`array GetCommonFormElements(string $title)` – Elemente am Anfang des Formulars: Popup für `PopupMessage()`, ggf. Logo (`GetBrandImage()` des Moduls), Titel, Hinweise zu Update, fehlender übergeordneter Instanz, Konfiguration und Voraussetzungen<br>
+`void PopupMessage(string $text)` – Text als Popup im offenen Formular anzeigen<br>
+`bool CommonRequestAction(string $ident, mixed $params)` – Aktionen der gemeinsamen Formular-Elemente; `true`, wenn `$ident` behandelt wurde<br>
+<br>
+`array GetCompleteUpdateFormAction()` – Schaltfläche „Update abschließen“<br>
+`array GetInformationFormAction(bool $withUnmaskSecrets = false)` – Panel „Information“ (Modul, Version, Ressourcenverbrauch); `$withUnmaskSecrets` blendet den Schalter für `MaskSecrets()` ein<br>
+`array GetReferencesFormAction()` – Panel „Referenzen“ (verwendete und verwendende Objekte, Statusvariablen, Timer)<br>
+`array GetModuleActivityFormAction()` – Panel „Modul-Aktivitäten“, als letzte Aktion<br>
+`array GetRefreshDataCacheFormAction()` – Hinweis und Schaltfläche „Cache aktualisieren“ (für Konfiguratoren)<br>
+`array GetApiCallStatsFormItem()` – Schaltflächen „API-Aufrufstatistik anzeigen/löschen“<br>
+<br>
+`array GetModuleInfo(int $instID)` – Angaben zu Modul und Bibliothek (Version, Build, Datum, Quelle Store/Git)<br>
+`string InstanceInfo(int $instID)` – Angaben zur Instanz als Text (für das Panel „Information“)<br>
+`array ExplodeReferences(int $instID)` – Daten für das Panel „Referenzen“<br>
+
+## Referenzen und Nachrichten
+
+`void MaintainReferences(?array $propertyNames = null)` – alle Referenzen der Instanz neu setzen: die Objekt-IDs aus den genannten Integer-Properties<br>
+`void MaintainReferences4Script(string $text)` – zusätzlich Objekt-IDs aus einem Skripttext als Referenzen<br>
+`void MaintainReferences4Action(mixed $action)` – zusätzlich Ziel- und Skript-Referenzen einer Aktion (Array oder JSON)<br>
+`void UnregisterMessages(array $messagesIds)` – alle Registrierungen dieser Nachrichten-IDs aufheben<br>
+`void RegisterObjectMessages(array $objIDs, array $messagesIds)` – Nachrichten für die Objekte registrieren, jeweils nur die zum Objekttyp passenden<br>
+
+## Timer
+
+`array|false GetTimerByName(string $name)` – Timer der Instanz<br>
+`string PrintTimer(string $name)` – Timer mit Intervall und nächster Ausführung als Text<br>
+`void MaintainTimer(string $name, int $msec)` – Timer-Intervall setzen (negative Werte → 0) mit Debug-Ausgabe<br>
+
+## Aufrufkette
+
+`void PushCallChain(string $func)` – Aufruf am Anfang einer Funktion festhalten (Auslöser und beteiligte Objekte)<br>
+`void PopCallChain(string $func)` – Gegenstück am Ende der Funktion<br>
+`string PrintCallChain(bool $complete)` – Auslöser und Aufrufkette als Text<br>
+
+## Modul-Aktivität, Statistik, Cache
+
+`void AddModuleActivity(string $log, int $maxLen = 20)` – Eintrag für das Panel „Modul-Aktivitäten“ (nur im Buffer, ≈ 8000 Byte)<br>
+<br>
+`void ApiCallSetInfo(array $limits, string $notes)` – bekannte Begrenzungen der API und Hinweise für die Statistik<br>
+`void ApiCallCollect(string $url, string $err, int $statuscode)` – API-Aufruf zählen (nach Host, Befehl, Fehler, aufrufender Instanz)<br>
+`void ShowApiCallStats()` – Statistik als Popup<br>
+`void ClearApiCallStats()` – Statistik löschen<br>
+<br>
+`void ClearModuleStats()` – Ressourcen-Statistik (Panel „Information“) löschen<br>
+<br>
+`void SetupDataCache(int $expires_in)` – Gültigkeit des Daten-Caches (Attribut `DataCache`) in Sekunden<br>
+`array ReadDataCache()` – Daten-Cache lesen (abgelaufene Daten sind leer)<br>
+`void WriteDataCache(array $dataCache, int $dataTstamp)` – Daten-Cache schreiben, Ablauf ab `$dataTstamp`<br>
+`void RefreshDataCache()` – Daten-Cache verwerfen und Formular neu laden<br>
+
+## Konstruktor und Destruktor
+
+`void CommonConstruct(string $dir)` – in `__construct()`: Modulverzeichnis und Startzeit merken<br>
+`void CommonDestruct()` – in `__destruct()`: Speicherbedarf und Laufzeit für das Panel „Information“ erfassen (Attribut `ModuleStats`)<br>

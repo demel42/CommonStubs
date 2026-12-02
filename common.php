@@ -288,7 +288,7 @@ trait StubsCommonLib
                     } else {
                         $this->SendDebug(__FUNCTION__, 'delete hook with correct TargetID ' . $this->InstanceID, 0);
                         array_splice($hooks, $index, 1);
-                        $changed = $true;
+                        $changed = true;
                         break;
                     }
                 }
@@ -411,7 +411,7 @@ trait StubsCommonLib
         }
     }
 
-    private function UnegisterOAuth(string $ident)
+    private function UnregisterOAuth(string $ident)
     {
         $this->SendDebug(__FUNCTION__, 'ident=' . $ident, 0);
         $ids = (array) IPS_GetInstanceListByModuleID('{F99BF07D-CECA-438B-A497-E4B55F139D37}'); // WebOAuth Control
