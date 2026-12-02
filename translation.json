@@ -36,6 +36,11 @@
 
 			"__actions__": "InformationPanel",
 			"Information": "Information",
+			"Secrets are masked in debug": "Geheimnisse (Token, Passwörter usw.) werden im Debug ausgeblendet",
+			"Secrets are shown unmasked in debug until {$until}": "Geheimnisse werden im Debug bis {$until} unmaskiert angezeigt",
+			"Duration": "Dauer",
+			"Show secrets in debug": "Geheimnisse im Debug anzeigen",
+			"Mask secrets again": "wieder ausblenden",
 
 			"__actions__": "ReferencesPanel",
 			"Category": "Kategorie",

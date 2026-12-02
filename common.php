@@ -684,6 +684,7 @@ trait StubsCommonLib
     }
 
     // Maskiert Geheimnisse in Texten für Debug-Ausgaben; ein Array wird (wie bei LimitOutput()) vorher mit print_r() umgewandelt.
+    // Ist in der Instanz "Geheimnisse im Debug anzeigen" aktiv (SetUnmaskSecrets()), bleibt der Text unverändert.
     // - $secrets: bekannte Werte (z. B. API-Key, Token, Passwort); ersetzt werden auch die url- und json-kodierte Form.
     //   Damit lassen sich auch Werte ohne erkennbaren Feldnamen ausblenden (z. B. Token im URL-Pfad).
     // - unabhängig vom Wert werden Felder ersetzt, deren Name (Groß-/Kleinschreibung egal) einen dieser Teile enthält:
@@ -704,6 +705,10 @@ trait StubsCommonLib
             $str = print_r($str, true);
         }
         $str = (string) $str;
+
+        if ($this->GetUnmaskSecretsUntil() > 0) {
+            return $str;
+        }
 
         foreach ($secrets as $secret) {
             $secret = (string) $secret;
@@ -744,6 +749,83 @@ trait StubsCommonLib
         $str = (string) preg_replace('/(<(' . $names . ')(?:\s[^>]*)?>)[^<]*(<\/\2\s*>)/i', '${1}' . $mask . '${3}', $str);
 
         return $str;
+    }
+
+    // Zeitpunkt, bis zu dem MaskSecrets() nicht maskiert (0 = maskiert); nur im Buffer, ein Neustart setzt es zurück
+    private function GetUnmaskSecretsUntil()
+    {
+        $until = (int) $this->GetBuffer('UnmaskSecretsUntil');
+        if ($until > 0 && $until <= time()) {
+            $this->SetBuffer('UnmaskSecretsUntil', '');
+            $this->SendDebug(__FUNCTION__, '*** secrets in debug are masked again (expired) ***', 0);
+            $until = 0;
+        }
+        return $until;
+    }
+
+    // Geheimnisse im Debug für $hours Stunden unmaskiert ausgeben ($hours <= 0: wieder maskieren)
+    private function SetUnmaskSecrets(int $hours)
+    {
+        if ($hours > 0) {
+            $until = time() + $hours * 3600;
+            $this->SetBuffer('UnmaskSecretsUntil', (string) $until);
+            $msg = 'secrets in debug are UNMASKED until ' . date('d.m.Y H:i', $until);
+            $this->SendDebug(__FUNCTION__, '*** ' . $msg . ' ***', 0);
+            $this->LogMessage($msg, KL_MESSAGE);
+        } else {
+            $was = (int) $this->GetBuffer('UnmaskSecretsUntil');
+            $this->SetBuffer('UnmaskSecretsUntil', '');
+            if ($was > 0) {
+                $msg = 'secrets in debug are masked again';
+                $this->SendDebug(__FUNCTION__, '*** ' . $msg . ' ***', 0);
+                $this->LogMessage($msg, KL_MESSAGE);
+            }
+        }
+    }
+
+    private function GetUnmaskSecretsStatusText()
+    {
+        $until = $this->GetUnmaskSecretsUntil();
+        if ($until > 0) {
+            return $this->TranslateFormat('Secrets are shown unmasked in debug until {$until}', ['{$until}' => date('d.m.Y H:i', $until)]);
+        }
+        return $this->Translate('Secrets are masked in debug');
+    }
+
+    private function GetUnmaskSecretsFormItems()
+    {
+        $items = [
+            [
+                'type'    => 'Label',
+                'name'    => 'UnmaskSecrets_status',
+                'caption' => $this->GetUnmaskSecretsStatusText(),
+            ],
+            [
+                'type'  => 'RowLayout',
+                'items' => [
+                    [
+                        'type'    => 'NumberSpinner',
+                        'name'    => 'UnmaskSecrets_hours',
+                        'minimum' => 1,
+                        'maximum' => 72,
+                        'suffix'  => 'h',
+                        'value'   => 1,
+                        'caption' => 'Duration',
+                    ],
+                    [
+                        'type'    => 'Button',
+                        'caption' => 'Show secrets in debug',
+                        'onClick' => 'IPS_RequestAction($id, "UnmaskSecrets", $UnmaskSecrets_hours);',
+                    ],
+                    [
+                        'type'    => 'Button',
+                        'caption' => 'Mask secrets again',
+                        'onClick' => 'IPS_RequestAction($id, "UnmaskSecrets", 0);',
+                    ],
+                ],
+            ],
+        ];
+        return $items;
     }
 
     private function HttpCode2Text(int $code)
@@ -1214,7 +1296,8 @@ trait StubsCommonLib
         return $s;
     }
 
-    private function GetInformationFormAction()
+    // $withUnmaskSecrets: Schalter für MaskSecrets() ("Geheimnisse im Debug anzeigen") einblenden
+    private function GetInformationFormAction(bool $withUnmaskSecrets = false)
     {
         $formAction = [
             'type'    => 'ExpansionPanel',
@@ -1305,6 +1388,11 @@ trait StubsCommonLib
             'expanded' => false,
             'onClick'  => 'IPS_RequestAction($id, "UpdateFormData", json_encode(["area" => "InstanceInfo"]));',
         ];
+        if ($withUnmaskSecrets) {
+            foreach ($this->GetUnmaskSecretsFormItems() as $item) {
+                $formAction['items'][] = $item;
+            }
+        }
         return $formAction;
     }
 
@@ -1905,6 +1993,11 @@ trait StubsCommonLib
     {
         $r = false;
         switch ($ident) {
+            case 'UnmaskSecrets':
+                $this->SetUnmaskSecrets((int) $params);
+                $this->UpdateFormField('UnmaskSecrets_status', 'caption', $this->GetUnmaskSecretsStatusText());
+                $r = true;
+                break;
             case 'UpdateFormField':
                 $jparams = json_decode($params, true);
                 if (isset($jparams['field']) && isset($jparams['param']) && isset($jparams['value'])) {
