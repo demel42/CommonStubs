@@ -683,6 +683,69 @@ trait StubsCommonLib
         return $str;
     }
 
+    // Maskiert Geheimnisse in Texten für Debug-Ausgaben; ein Array wird (wie bei LimitOutput()) vorher mit print_r() umgewandelt.
+    // - $secrets: bekannte Werte (z. B. API-Key, Token, Passwort); ersetzt werden auch die url- und json-kodierte Form.
+    //   Damit lassen sich auch Werte ohne erkennbaren Feldnamen ausblenden (z. B. Token im URL-Pfad).
+    // - unabhängig vom Wert werden Felder ersetzt, deren Name (Groß-/Kleinschreibung egal) einen dieser Teile enthält:
+    //   token, secret, pass, pwd, api-key/api_key/apikey, access-key/accesskey, auth, cookie, csrf, appid, signature;
+    //   weitere Namen (exakt) über $fields (z. B. "pin", "code").
+    //   Erkannt werden:
+    //   - JSON: "name": "wert" bzw. "name": 1234, auch JSON als String in JSON (\"name\": \"wert\")
+    //   - urlencoded/Query/Freitext: name=wert (bis zu Leerzeichen, "&", "," oder Anführungszeichen)
+    //   - Header: "Name: wert", nur bei Namen mit "-" (z. B. X-Api-Key, Set-Cookie), Authorization, Cookie oder aus $fields;
+    //     ein Schema wie "Bearer" bleibt stehen
+    //   - print_r(): [name] => wert
+    //   - XML: <name>wert</name>
+    private function MaskSecrets($str, array $secrets = [], array $fields = [])
+    {
+        $mask = '***';
+
+        if (is_array($str)) {
+            $str = print_r($str, true);
+        }
+        $str = (string) $str;
+
+        foreach ($secrets as $secret) {
+            $secret = (string) $secret;
+            if (strlen($secret) < 4) {
+                continue;
+            }
+            $variants = [
+                $secret,
+                rawurlencode($secret),
+                urlencode($secret),
+                substr((string) json_encode($secret), 1, -1),
+                substr((string) json_encode($secret, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 1, -1),
+            ];
+            $str = str_replace(array_unique($variants), $mask, $str);
+        }
+
+        $extra = '';
+        foreach ($fields as $field) {
+            $extra .= '|' . preg_quote((string) $field, '/');
+        }
+        $names = '(?:[\w.-]*(?:token|secret|pass|pwd|api[_-]?key|access[_-]?key|auth|cookie|csrf|appid|signature)[\w.-]*' . $extra . ')';
+        $header_names = '(?=(?:authorization|cookie|[\w.]*-[\w.-]*' . $extra . ')\s*:)' . $names;
+
+        // JSON: "name": "wert" bzw. "name": 1234
+        $str = (string) preg_replace('/("' . $names . '"\s*:\s*)(?:"(?:[^"\\\\]|\\\\.)*"|-?\d[\d.eE+-]*)/i', '${1}"' . $mask . '"', $str);
+        // JSON als String in JSON: \"name\": \"wert\"
+        $bs = '\\\\'; // ein Backslash im regulären Ausdruck
+        $q = $bs . '"';
+        $value = '(?:' . $bs . $bs . $q . '|' . $bs . $bs . $bs . $bs . '|' . $bs . '[^"' . $bs . ']|[^"' . $bs . '])*';
+        $str = (string) preg_replace('/(' . $q . $names . $q . '\s*:\s*' . $q . ')' . $value . $q . '/i', '${1}' . $mask . '\\\\"', $str);
+        // urlencoded, Query bzw. Freitext: name=wert
+        $str = (string) preg_replace('/((?:^|[?&;,\s"\'(])' . $names . '=)[^&,\s"\']*/i', '${1}' . $mask, $str);
+        // Header: Name: [Schema ]wert
+        $str = (string) preg_replace('/((?:^|[\r\n"\'\[,>])\s*' . $header_names . '\s*:\s*(?:(?:Bearer|Basic|Digest|Token)\s+)?)[^\r\n"\']+/im', '${1}' . $mask, $str);
+        // print_r(): [name] => wert
+        $str = (string) preg_replace('/(\[' . $names . '\]\s*=>\s*)(?!Array\s*$)[^\r\n]+/im', '${1}' . $mask, $str);
+        // XML: <name>wert</name>
+        $str = (string) preg_replace('/(<(' . $names . ')(?:\s[^>]*)?>)[^<]*(<\/\2\s*>)/i', '${1}' . $mask . '${3}', $str);
+
+        return $str;
+    }
+
     private function HttpCode2Text(int $code)
     {
         $code2text = [

@@ -46,6 +46,7 @@ inspired by Nall-chan (https://github.com/Nall-chan/IPSSqueezeBox/blob/6bbdccc23
 
 `mixed GetArrayElem(array $data, string $var, mixed $dflt, bool &$fnd = null)`<br>
 `string LimitOutput(string $str, int $maxLength = null)`<br>
+`string MaskSecrets(mixed $str, array $secrets = [], array $fields = [])`<br>
 `string bool2str(bool $bval)`<br>
 `string format_float(float $number, int $dec_points)`<br>
 `string seconds2duration(float $sec)`<br>
