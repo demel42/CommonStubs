@@ -1407,6 +1407,155 @@ trait StubsCommonLib
         return $item;
     }
 
+    // Darstellungen (PRESENTATION, ab Symcon 9.0) statt Variablenprofilen – wählbar per Instanz-Eigenschaft 'use_presentation'.
+    // Vom Modul bereitzustellen:
+    //   ModuleMaintainVariable(string $ident, string $profile, bool $withAction) – optional;
+    //       null = keine eigene Regel (Legacy-Profil), string = Profil, array = Darstellung
+    //   typischerweise ModuleVarProfile(string $ident) – Definition eines eigenen Profils (für CreateVarProfile() und VarProfile2Presentation())
+
+    private static $PRESENTATION_MIN_VERSION = '9.0';
+
+    private function RegisterPresentationProperty()
+    {
+        $this->RegisterPropertyBoolean('use_presentation', false);
+    }
+
+    private function PresentationSupported()
+    {
+        return version_compare(IPS_GetKernelVersion(), self::$PRESENTATION_MIN_VERSION, '>=');
+    }
+
+    private function UsePresentation()
+    {
+        return $this->PresentationSupported() && $this->ReadPropertyBoolean('use_presentation');
+    }
+
+    private function GetPresentationFormItem()
+    {
+        return [
+            'type'    => 'CheckBox',
+            'name'    => 'use_presentation',
+            'caption' => 'Use presentations instead of variable profiles',
+            'visible' => $this->PresentationSupported(),
+        ];
+    }
+
+    // wie MaintainVariable(), zusätzlich $withAction: das Modul setzt für diese Variable (eventuell) eine Aktion
+    private function CommonMaintainVariable(string $ident, string $name, int $varType, string $profile, int $position, bool $keep, bool $withAction = false)
+    {
+        $presentation = null;
+        if ($keep && $this->UsePresentation() && method_exists($this, 'ModuleMaintainVariable')) {
+            $presentation = $this->ModuleMaintainVariable($ident, $profile, $withAction);
+        }
+        if ($presentation === null) {
+            $presentation = $profile;
+        }
+
+        $r = @$this->MaintainVariable($ident, $name, $varType, $presentation, $position, $keep);
+        if ($r === false && is_array($presentation)) {
+            $err = error_get_last();
+            $msg = 'invalid presentation for ' . $ident . ': ' . ($err['message'] ?? '') . ', fallback to profile "' . $profile . '"';
+            $this->SendDebug(__FUNCTION__, $msg, 0);
+            $this->LogMessage($msg, KL_WARNING);
+            $r = $this->MaintainVariable($ident, $name, $varType, $profile, $position, $keep);
+        }
+        return $r;
+    }
+
+    // Darstellung für ein Profil mit Assoziationen (Auswahlliste); null, wenn nicht anwendbar
+    //   mit Aktion: Aufzählung; ohne Aktion: Wertanzeige (Integer/Float mit Intervallen, Bool/String mit Optionen)
+    private function VarProfile2Presentation(array $def, bool $withAction)
+    {
+        $associations = $def['associations'] ?? [];
+        if ($associations == []) {
+            return null;
+        }
+        $varType = $def['varType'];
+
+        $presentation = [];
+        if (($def['icon'] ?? '') != '') {
+            $presentation['ICON'] = $def['icon'];
+        }
+
+        if ($withAction) {
+            $options = [];
+            foreach ($associations as $a) {
+                $o = [
+                    'Value'   => $a['Wert'],
+                    'Caption' => $a['Name'],
+                ];
+                if (($a['Icon'] ?? '') != '') {
+                    $o['IconActive'] = true;
+                    $o['IconValue'] = $a['Icon'];
+                }
+                if (($a['Farbe'] ?? -1) != -1) {
+                    $o['Color'] = $a['Farbe'];
+                }
+                $options[] = $o;
+            }
+            $presentation['PRESENTATION'] = VARIABLE_PRESENTATION_ENUMERATION;
+            $presentation['OPTIONS'] = json_encode($options);
+            return $presentation;
+        }
+
+        $presentation['PRESENTATION'] = VARIABLE_PRESENTATION_VALUE_PRESENTATION;
+        if (in_array($varType, [VARIABLETYPE_BOOLEAN, VARIABLETYPE_STRING])) {
+            $options = [];
+            foreach ($associations as $a) {
+                $o = [
+                    'Value'   => $a['Wert'],
+                    'Caption' => $a['Name'],
+                ];
+                if (($a['Icon'] ?? '') != '') {
+                    $o['IconActive'] = true;
+                    $o['IconValue'] = $a['Icon'];
+                }
+                if (($a['Farbe'] ?? -1) != -1) {
+                    // Schriftfarbe statt Hintergrund (näher an der Wirkung im Profil)
+                    $o['ContentColorActive'] = true;
+                    $o['ContentColorValue'] = $a['Farbe'];
+                }
+                $options[] = $o;
+            }
+            $presentation['OPTIONS'] = json_encode($options);
+        } else {
+            // Profilwert gilt ab dem Wert bis vor den nächsten
+            $values = array_column($associations, 'Wert');
+            sort($values);
+            $intervals = [];
+            foreach ($associations as $a) {
+                $min = $a['Wert'];
+                // letzter Wert: bis zum Maximum des Profils, sonst nur der Wert selbst
+                $max = (($def['max'] ?? 0) > $min) ? $def['max'] : $min;
+                foreach ($values as $v) {
+                    if ($v > $min) {
+                        $max = $varType == VARIABLETYPE_INTEGER ? $v - 1 : $v - 0.000001;
+                        break;
+                    }
+                }
+                $iv = [
+                    'IntervalMinValue' => $min,
+                    'IntervalMaxValue' => $max,
+                    'ConstantActive'   => true,
+                    'ConstantValue'    => $a['Name'],
+                ];
+                if (($a['Icon'] ?? '') != '') {
+                    $iv['IconActive'] = true;
+                    $iv['IconValue'] = $a['Icon'];
+                }
+                if (($a['Farbe'] ?? -1) != -1) {
+                    // Schriftfarbe statt Hintergrund (näher an der Wirkung im Profil)
+                    $iv['ContentColorActive'] = true;
+                    $iv['ContentColorValue'] = $a['Farbe'];
+                }
+                $intervals[] = $iv;
+            }
+            $presentation['INTERVALS_ACTIVE'] = true;
+            $presentation['INTERVALS'] = json_encode($intervals);
+        }
+        return $presentation;
+    }
+
     private function ScriptType2Name($scriptType)
     {
         $map = [

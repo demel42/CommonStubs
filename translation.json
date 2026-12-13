@@ -30,6 +30,7 @@
 			"__actions__": "ExpertPanel",
 			"Expert area": "Experten-Bereich",
 			"Re-install variable-profiles": "Variablenprofile erneut einrichten",
+			"Use presentations instead of variable profiles": "Darstellungen statt Variablenprofilen verwenden",
 
 			"__actions__": "TestPanel",
 			"Test area": "Test-Bereich",

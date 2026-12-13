@@ -27,6 +27,14 @@ Alle Funktionen sind `private` (Ausnahmen: `SetValue()`, `GetValue()`, `GetValue
 `void CreateVarProfile(string $ident, int $varType, string $suffix, float $min, float $max, float $stepSize, int $digits, string $icon, ?array $associations = null, ?bool $doReinstall = false)` – Variablenprofil anlegen (nur wenn es fehlt bzw. bei `$doReinstall`); Assoziationen als Liste von `['Wert' => …, 'Name' => …, 'Icon' => …, 'Farbe' => …]`<br>
 `string|false CheckVarProfile4Value(string $ident, mixed $value)` – Name der Assoziation des Profils `$ident` zu `$value`<br>
 `array GetInstallVarProfilesFormItem()` – Schaltfläche „Variablenprofile erneut einrichten“ (ruft `InstallVarProfiles(true)` des Moduls)<br>
+<br>
+Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eigenschaft `use_presentation`, Default `false`):<br>
+`void RegisterPresentationProperty()` – Eigenschaft `use_presentation` registrieren (in `Create()`)<br>
+`bool PresentationSupported()` – `true` ab Symcon 9.0<br>
+`bool UsePresentation()` – Darstellungen verwenden (unterstützt und Eigenschaft gesetzt)<br>
+`array GetPresentationFormItem()` – CheckBox „Darstellungen statt Variablenprofilen verwenden“ (unter Symcon 9.0 nicht sichtbar)<br>
+`bool CommonMaintainVariable(string $ident, string $name, int $varType, string $profile, int $position, bool $keep, bool $withAction = false)` – wie `MaintainVariable()`; `$withAction`: die Variable hat (ggf.) eine Aktion. Bei `UsePresentation()` liefert die optionale Funktion des Moduls `ModuleMaintainVariable(string $ident, string $profile, bool $withAction)` die Darstellung (`array`), ein anderes Profil (`string`) oder `null` (dann bleibt es beim Profil, in der Darstellung „Legacy-Profil“). Lehnt Symcon die Darstellung ab: Warnung im Log, Variable erhält das Profil<br>
+`array|null VarProfile2Presentation(array $def, bool $withAction)` – Darstellung zu einer Profildefinition mit Assoziationen (`varType`, `max`, `icon`, `associations` wie bei `CreateVarProfile()`); mit Aktion _Aufzählung_, ohne Aktion _Wertanzeige_ (Integer/Float: Intervalle vom Wert bis vor den nächsten, Boolean/String: Optionen; Farben als Schriftfarbe); `null` ohne Assoziationen<br>
 
 ## Buffer
 
