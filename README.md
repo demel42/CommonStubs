@@ -39,7 +39,11 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 &nbsp;&nbsp;– ohne Aktion: _Wertanzeige_ – Integer/Float mit Intervallen, Boolean/String mit Optionen (mit Platzhaltern `null`); Farben als Schriftfarbe<br>
 &nbsp;&nbsp;– Intervalle wie im Profil: Zuordnung gilt ab ihrem Wert bis vor die nächste, die letzte nach oben offen, unterhalb der ersten (ab Profil-Minimum) leer; Text als fester Text, Platzhalter als Wert mit Präfix/Suffix aus dem Namen und Nachkommastellen aus dem Format; der Profil-Suffix wird angehängt<br>
 `array VarProfile2Intervals(array $def, bool $forSlider = false)` – die Intervalle dazu, mit allen Feldern (fehlen Felder, zeigt der Schieberegler keinen Wert); `$forSlider`: ohne Farbfelder<br>
+`array|null VarProfile2SimplePresentation(array $def, bool $withAction)` – Darstellung zu einer Profildefinition **ohne** Zuordnungen (von `VarProfile2Presentation()` aufgerufen): ohne Aktion _Wertanzeige_ mit Suffix/Nachkommastellen/Symbol, mit Aktion _Schieberegler_ (Integer/Float mit Bereich) bzw. _Werteingabe_ (String); sonst `null`<br>
 `array|false ParseProfilePlaceholder(string $name)` – Platzhalter im Namen einer Zuordnung zerlegen: `['prefix' => …, 'suffix' => …, 'digits' => int|null]`, `false` ohne Platzhalter<br>
+`array|false GetVarProfileDef(string $ident)` – Definition eines bestehenden Variablenprofils im Format von `CreateVarProfile()`/`VarProfile2Presentation()` (z. B. eines zur Laufzeit gepflegten Profils)<br>
+`bool UpdateVariablePresentation(string $ident, array|string $presentation)` – Darstellung bzw. Profil einer bestehenden Variable setzen (z. B. zur Laufzeit); Name und Position bleiben, geschrieben wird nur bei einer Änderung<br>
+`bool RefreshVariablePresentation(string $ident, string $profile)` – Darstellung neu bestimmen wie in `CommonMaintainVariable()`, mit der gerade gesetzten Aktion (nach Änderung eines zur Laufzeit gepflegten Profils oder nach `MaintainAction()`); ohne `UsePresentation()` nichts<br>
 
 ## Buffer
 

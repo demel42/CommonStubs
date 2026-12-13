@@ -1474,7 +1474,7 @@ trait StubsCommonLib
     {
         $associations = $def['associations'] ?? [];
         if ($associations == []) {
-            return null;
+            return $this->VarProfile2SimplePresentation($def, $withAction);
         }
         $varType = $def['varType'];
         $suffix = (string) ($def['suffix'] ?? '');
@@ -1563,6 +1563,63 @@ trait StubsCommonLib
 
         $presentation['INTERVALS_ACTIVE'] = true;
         $presentation['INTERVALS'] = json_encode($this->VarProfile2Intervals($def));
+        return $presentation;
+    }
+
+    // Darstellung zu einer Profildefinition ohne Zuordnungen (nur Suffix, Nachkommastellen, Bereich, Symbol)
+    //   ohne Aktion: Wertanzeige (Integer/Float/String)
+    //   mit Aktion: Schieberegler (Integer/Float, sofern das Profil einen Bereich hat), Werteingabe (String)
+    //   sonst null (Variablenprofil bleibt)
+    private function VarProfile2SimplePresentation(array $def, bool $withAction)
+    {
+        $varType = $def['varType'];
+        $suffix = (string) ($def['suffix'] ?? '');
+        $icon = (string) ($def['icon'] ?? '');
+        $isNumeric = in_array($varType, [VARIABLETYPE_INTEGER, VARIABLETYPE_FLOAT]);
+
+        $presentation = [];
+        if ($withAction) {
+            if ($isNumeric) {
+                $profMin = $def['min'] ?? 0;
+                $profMax = $def['max'] ?? 0;
+                if ($profMax <= $profMin) {
+                    return null;
+                }
+                $stepSize = $def['stepSize'] ?? 0;
+                if ($stepSize <= 0) {
+                    $stepSize = $varType == VARIABLETYPE_INTEGER ? 1 : pow(10, -(int) ($def['digits'] ?? 0));
+                }
+                $presentation['PRESENTATION'] = VARIABLE_PRESENTATION_SLIDER;
+                $presentation['MIN'] = $profMin;
+                $presentation['MAX'] = $profMax;
+                $presentation['STEP_SIZE'] = $stepSize;
+                if ($varType == VARIABLETYPE_FLOAT) {
+                    $presentation['DIGITS'] = (int) ($def['digits'] ?? 0);
+                }
+                if ($icon != '') {
+                    $presentation['ICON'] = $icon;
+                }
+            } elseif ($varType == VARIABLETYPE_STRING) {
+                // Werteingabe kennt kein Symbol
+                $presentation['PRESENTATION'] = VARIABLE_PRESENTATION_VALUE_INPUT;
+            } else {
+                return null;
+            }
+        } else {
+            if ($isNumeric == false && $varType != VARIABLETYPE_STRING) {
+                return null;
+            }
+            $presentation['PRESENTATION'] = VARIABLE_PRESENTATION_VALUE_PRESENTATION;
+            if ($varType == VARIABLETYPE_FLOAT) {
+                $presentation['DIGITS'] = (int) ($def['digits'] ?? 0);
+            }
+            if ($icon != '') {
+                $presentation['ICON'] = $icon;
+            }
+        }
+        if ($suffix != '') {
+            $presentation['SUFFIX'] = $suffix;
+        }
         return $presentation;
     }
 
@@ -1664,6 +1721,83 @@ trait StubsCommonLib
             $intervals[$i] = $iv;
         }
         return $intervals;
+    }
+
+    // Definition (wie bei CreateVarProfile()) eines bestehenden Variablenprofils, z. B. eines zur Laufzeit gepflegten; false, wenn es fehlt
+    private function GetVarProfileDef(string $ident)
+    {
+        if (IPS_VariableProfileExists($ident) == false) {
+            return false;
+        }
+        $prof = IPS_GetVariableProfile($ident);
+        $associations = [];
+        foreach ($prof['Associations'] as $a) {
+            $associations[] = [
+                'Wert'  => $a['Value'],
+                'Name'  => $a['Name'],
+                'Icon'  => $a['Icon'],
+                'Farbe' => $a['Color'],
+            ];
+        }
+        return [
+            'varType'      => $prof['ProfileType'],
+            'suffix'       => $prof['Suffix'],
+            'min'          => $prof['MinValue'],
+            'max'          => $prof['MaxValue'],
+            'stepSize'     => $prof['StepSize'],
+            'digits'       => $prof['Digits'],
+            'icon'         => $prof['Icon'],
+            'associations' => $associations,
+        ];
+    }
+
+    // Darstellung (array) oder Profil (string) einer bestehenden Variable setzen, z. B. zur Laufzeit;
+    //   Name und Position bleiben erhalten, geschrieben wird nur bei einer Änderung
+    private function UpdateVariablePresentation(string $ident, $presentation)
+    {
+        if ($this->PresentationSupported() == false) {
+            return true;
+        }
+        $varID = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+        if ($varID == false) {
+            return false;
+        }
+        $var = IPS_GetVariable($varID);
+        $cur = (array) ($var['VariablePresentation'] ?? []);
+        $new = is_array($presentation) ? $presentation : ['PRESENTATION' => VARIABLE_PRESENTATION_LEGACY, 'PROFILE' => $presentation];
+        ksort($cur);
+        ksort($new);
+        if ($cur == $new) {
+            return true;
+        }
+        $obj = IPS_GetObject($varID);
+        $r = @$this->MaintainVariable($ident, $obj['ObjectName'], $var['VariableType'], $presentation, $obj['ObjectPosition'], true);
+        if ($r === false) {
+            $err = error_get_last();
+            $msg = 'unable to set presentation for ' . $ident . ': ' . ($err['message'] ?? '');
+            $this->SendDebug(__FUNCTION__, $msg, 0);
+            $this->LogMessage($msg, KL_WARNING);
+        }
+        return $r;
+    }
+
+    // Darstellung einer bestehenden Variable neu bestimmen (wie in CommonMaintainVariable(), Aktion wie gerade gesetzt),
+    //   z. B. nachdem sich ein zur Laufzeit gepflegtes Profil oder die Aktion geändert hat
+    private function RefreshVariablePresentation(string $ident, string $profile)
+    {
+        if ($this->UsePresentation() == false) {
+            return true;
+        }
+        $varID = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+        if ($varID == false) {
+            return false;
+        }
+        $withAction = IPS_GetVariable($varID)['VariableAction'] > 0;
+        $presentation = null;
+        if (method_exists($this, 'ModuleMaintainVariable')) {
+            $presentation = $this->ModuleMaintainVariable($ident, $profile, $withAction);
+        }
+        return $this->UpdateVariablePresentation($ident, $presentation ?? $profile);
     }
 
     // Platzhalter im Namen einer Profil-Zuordnung zerlegen (z. B. 'ab %.1f kWh');
