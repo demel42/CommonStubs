@@ -34,7 +34,12 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 `bool UsePresentation()` – Darstellungen verwenden (unterstützt und Eigenschaft gesetzt)<br>
 `array GetPresentationFormItem()` – CheckBox „Darstellungen statt Variablenprofilen verwenden“ (unter Symcon 9.0 nicht sichtbar)<br>
 `bool CommonMaintainVariable(string $ident, string $name, int $varType, string $profile, int $position, bool $keep, bool $withAction = false)` – wie `MaintainVariable()`; `$withAction`: die Variable hat (ggf.) eine Aktion. Bei `UsePresentation()` liefert die optionale Funktion des Moduls `ModuleMaintainVariable(string $ident, string $profile, bool $withAction)` die Darstellung (`array`), ein anderes Profil (`string`) oder `null` (dann bleibt es beim Profil, in der Darstellung „Legacy-Profil“). Lehnt Symcon die Darstellung ab: Warnung im Log, Variable erhält das Profil<br>
-`array|null VarProfile2Presentation(array $def, bool $withAction)` – Darstellung zu einer Profildefinition mit Assoziationen (`varType`, `max`, `icon`, `associations` wie bei `CreateVarProfile()`); mit Aktion _Aufzählung_, ohne Aktion _Wertanzeige_ (Integer/Float: Intervalle vom Wert bis vor den nächsten, Boolean/String: Optionen; Farben als Schriftfarbe); `null` ohne Assoziationen<br>
+`array|null VarProfile2Presentation(array $def, bool $withAction)` – Darstellung zu einer Profildefinition mit Assoziationen (`varType`, `suffix`, `min`, `max`, `stepSize`, `digits`, `icon`, `associations` wie bei `CreateVarProfile()`); `null` ohne Assoziationen bzw. wenn nicht abbildbar (dann Legacy-Profil):<br>
+&nbsp;&nbsp;– mit Aktion: _Aufzählung_; enthalten die Namen Platzhalter (`%d`, `%.1f kWh` …): _Schieberegler_ mit Intervallen und Bereich/Schrittweite aus dem Profil (ohne Bereich `null`)<br>
+&nbsp;&nbsp;– ohne Aktion: _Wertanzeige_ – Integer/Float mit Intervallen, Boolean/String mit Optionen (mit Platzhaltern `null`); Farben als Schriftfarbe<br>
+&nbsp;&nbsp;– Intervalle wie im Profil: Zuordnung gilt ab ihrem Wert bis vor die nächste, die letzte nach oben offen, unterhalb der ersten (ab Profil-Minimum) leer; Text als fester Text, Platzhalter als Wert mit Präfix/Suffix aus dem Namen und Nachkommastellen aus dem Format; der Profil-Suffix wird angehängt<br>
+`array VarProfile2Intervals(array $def, bool $forSlider = false)` – die Intervalle dazu, mit allen Feldern (fehlen Felder, zeigt der Schieberegler keinen Wert); `$forSlider`: ohne Farbfelder<br>
+`array|false ParseProfilePlaceholder(string $name)` – Platzhalter im Namen einer Zuordnung zerlegen: `['prefix' => …, 'suffix' => …, 'digits' => int|null]`, `false` ohne Platzhalter<br>
 
 ## Buffer
 

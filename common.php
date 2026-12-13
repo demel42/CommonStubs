@@ -1463,7 +1463,13 @@ trait StubsCommonLib
     }
 
     // Darstellung für ein Profil mit Assoziationen (Auswahlliste); null, wenn nicht anwendbar
-    //   mit Aktion: Aufzählung; ohne Aktion: Wertanzeige (Integer/Float mit Intervallen, Bool/String mit Optionen)
+    //   mit Aktion: Aufzählung; mit Platzhaltern in den Namen (dort nicht ersetzt) Schieberegler mit Intervallen,
+    //       wenn das Profil einen Bereich (Max > Min) hat, sonst null (Legacy-Profil)
+    //   ohne Aktion: Wertanzeige (Integer/Float mit Intervallen, Bool/String mit Optionen)
+    // Wie im Profil gilt eine Zuordnung (Integer/Float) ab ihrem Wert bis vor die nächste; unterhalb der ersten
+    // Zuordnung (ab Profil-Minimum) bleibt die Anzeige leer. Ein Platzhalter im Namen ('%d', '%d%%', '%.1f kWh')
+    // wird zum Intervall ohne festen Text, Text davor/danach zu Präfix/Suffix, die Genauigkeit zu Nachkommastellen.
+    // Der Suffix des Profils wird (wie im Profil) angehängt.
     private function VarProfile2Presentation(array $def, bool $withAction)
     {
         $associations = $def['associations'] ?? [];
@@ -1471,6 +1477,15 @@ trait StubsCommonLib
             return null;
         }
         $varType = $def['varType'];
+        $suffix = (string) ($def['suffix'] ?? '');
+
+        $hasPlaceholder = false;
+        foreach ($associations as $a) {
+            if (strpos((string) $a['Name'], '%') !== false) {
+                $hasPlaceholder = true;
+                break;
+            }
+        }
 
         $presentation = [];
         if (($def['icon'] ?? '') != '') {
@@ -1478,6 +1493,28 @@ trait StubsCommonLib
         }
 
         if ($withAction) {
+            if ($hasPlaceholder) {
+                // Platzhalter mit Aktion: Schieberegler mit Intervallen, sofern das Profil einen Bereich hat
+                $profMin = $def['min'] ?? 0;
+                $profMax = $def['max'] ?? 0;
+                if (in_array($varType, [VARIABLETYPE_INTEGER, VARIABLETYPE_FLOAT]) == false || $profMax <= $profMin) {
+                    return null;
+                }
+                $stepSize = $def['stepSize'] ?? 0;
+                if ($stepSize <= 0) {
+                    $stepSize = $varType == VARIABLETYPE_INTEGER ? 1 : pow(10, -(int) ($def['digits'] ?? 0));
+                }
+                $presentation['PRESENTATION'] = VARIABLE_PRESENTATION_SLIDER;
+                $presentation['MIN'] = $profMin;
+                $presentation['MAX'] = $profMax;
+                $presentation['STEP_SIZE'] = $stepSize;
+                if ($varType == VARIABLETYPE_FLOAT) {
+                    $presentation['DIGITS'] = (int) ($def['digits'] ?? 0);
+                }
+                $presentation['INTERVALS_ACTIVE'] = true;
+                $presentation['INTERVALS'] = json_encode($this->VarProfile2Intervals($def, true));
+                return $presentation;
+            }
             $options = [];
             foreach ($associations as $a) {
                 $o = [
@@ -1500,11 +1537,14 @@ trait StubsCommonLib
 
         $presentation['PRESENTATION'] = VARIABLE_PRESENTATION_VALUE_PRESENTATION;
         if (in_array($varType, [VARIABLETYPE_BOOLEAN, VARIABLETYPE_STRING])) {
+            if ($hasPlaceholder) {
+                return null;
+            }
             $options = [];
             foreach ($associations as $a) {
                 $o = [
                     'Value'   => $a['Wert'],
-                    'Caption' => $a['Name'],
+                    'Caption' => $a['Name'] . $suffix,
                 ];
                 if (($a['Icon'] ?? '') != '') {
                     $o['IconActive'] = true;
@@ -1518,42 +1558,128 @@ trait StubsCommonLib
                 $options[] = $o;
             }
             $presentation['OPTIONS'] = json_encode($options);
-        } else {
-            // Profilwert gilt ab dem Wert bis vor den nächsten
-            $values = array_column($associations, 'Wert');
-            sort($values);
-            $intervals = [];
-            foreach ($associations as $a) {
-                $min = $a['Wert'];
-                // letzter Wert: bis zum Maximum des Profils, sonst nur der Wert selbst
-                $max = (($def['max'] ?? 0) > $min) ? $def['max'] : $min;
-                foreach ($values as $v) {
-                    if ($v > $min) {
-                        $max = $varType == VARIABLETYPE_INTEGER ? $v - 1 : $v - 0.000001;
-                        break;
-                    }
-                }
-                $iv = [
-                    'IntervalMinValue' => $min,
-                    'IntervalMaxValue' => $max,
-                    'ConstantActive'   => true,
-                    'ConstantValue'    => $a['Name'],
-                ];
-                if (($a['Icon'] ?? '') != '') {
-                    $iv['IconActive'] = true;
-                    $iv['IconValue'] = $a['Icon'];
-                }
-                if (($a['Farbe'] ?? -1) != -1) {
-                    // Schriftfarbe statt Hintergrund (näher an der Wirkung im Profil)
-                    $iv['ContentColorActive'] = true;
-                    $iv['ContentColorValue'] = $a['Farbe'];
-                }
-                $intervals[] = $iv;
-            }
-            $presentation['INTERVALS_ACTIVE'] = true;
-            $presentation['INTERVALS'] = json_encode($intervals);
+            return $presentation;
         }
+
+        $presentation['INTERVALS_ACTIVE'] = true;
+        $presentation['INTERVALS'] = json_encode($this->VarProfile2Intervals($def));
         return $presentation;
+    }
+
+    // Intervalle (Integer/Float) zu einer Profildefinition mit Assoziationen, siehe VarProfile2Presentation()
+    //   Die Felder werden immer vollständig gesetzt (wie in der Konsole): fehlen sie, zeigt der Schieberegler keinen Wert.
+    //   $forSlider: ohne Farbfelder (die Konsole legt sie dort nicht an)
+    private function VarProfile2Intervals(array $def, bool $forSlider = false)
+    {
+        $associations = $def['associations'] ?? [];
+        $varType = $def['varType'];
+        $suffix = (string) ($def['suffix'] ?? '');
+
+        $epsilon = $varType == VARIABLETYPE_INTEGER ? 1 : 0.000001;
+        $values = array_column($associations, 'Wert');
+        sort($values);
+        $intervals = [];
+
+        // unterhalb der ersten Zuordnung: leer (wie im Profil)
+        $profMin = $def['min'] ?? 0;
+        if ($values[0] > $profMin) {
+            $intervals[] = [
+                'IntervalMinValue' => $profMin,
+                'IntervalMaxValue' => $values[0] - $epsilon,
+                'ConstantActive'   => true,
+                'ConstantValue'    => ltrim($suffix),
+            ];
+        }
+
+        foreach ($associations as $a) {
+            $min = $a['Wert'];
+            // letzter Wert: nach oben offen (wie im Profil, unabhängig vom Profil-Maximum)
+            $max = $varType == VARIABLETYPE_INTEGER ? 2147483647 : 1e12;
+            foreach ($values as $v) {
+                if ($v > $min) {
+                    $max = $v - $epsilon;
+                    break;
+                }
+            }
+            $iv = [
+                'IntervalMinValue' => $min,
+                'IntervalMaxValue' => $max,
+            ];
+            $fmt = $this->ParseProfilePlaceholder((string) $a['Name']);
+            if ($fmt === false) {
+                $iv['ConstantActive'] = true;
+                $iv['ConstantValue'] = $a['Name'] . $suffix;
+            } else {
+                if ($fmt['prefix'] != '') {
+                    $iv['PrefixActive'] = true;
+                    $iv['PrefixValue'] = $fmt['prefix'];
+                }
+                if ($fmt['suffix'] . $suffix != '') {
+                    $iv['SuffixActive'] = true;
+                    $iv['SuffixValue'] = $fmt['suffix'] . $suffix;
+                }
+                $digits = $fmt['digits'] ?? ($varType == VARIABLETYPE_INTEGER ? 0 : ($def['digits'] ?? 0));
+                if ($varType == VARIABLETYPE_FLOAT || $digits > 0) {
+                    $iv['DigitsActive'] = true;
+                    $iv['DigitsValue'] = $digits;
+                }
+            }
+            if (($a['Icon'] ?? '') != '') {
+                $iv['IconActive'] = true;
+                $iv['IconValue'] = $a['Icon'];
+            }
+            if (($a['Farbe'] ?? -1) != -1) {
+                // Schriftfarbe statt Hintergrund (näher an der Wirkung im Profil)
+                $iv['ContentColorActive'] = true;
+                $iv['ContentColorValue'] = $a['Farbe'];
+            }
+            $intervals[] = $iv;
+        }
+        $defaults = [
+            'IntervalMinValue' => 0,
+            'IntervalMaxValue' => 0,
+            'ConstantActive'   => false,
+            'ConstantValue'    => '',
+            'ConversionFactor' => 1,
+            'PrefixActive'     => false,
+            'PrefixValue'      => '',
+            'SuffixActive'     => false,
+            'SuffixValue'      => '',
+            'DigitsActive'     => false,
+            'DigitsValue'      => 0,
+            'IconActive'       => false,
+            'IconValue'        => '',
+        ];
+        if ($forSlider == false) {
+            $defaults['ColorActive'] = false;
+            $defaults['ColorValue'] = -1;
+            $defaults['ContentColorActive'] = false;
+            $defaults['ContentColorValue'] = -1;
+        }
+        foreach ($intervals as $i => $iv) {
+            $iv = array_merge($defaults, $iv);
+            if ($forSlider) {
+                unset($iv['ColorActive'], $iv['ColorValue'], $iv['ContentColorActive'], $iv['ContentColorValue']);
+            }
+            $intervals[$i] = $iv;
+        }
+        return $intervals;
+    }
+
+    // Platzhalter im Namen einer Profil-Zuordnung zerlegen (z. B. 'ab %.1f kWh');
+    //   ['prefix' => …, 'suffix' => …, 'digits' => int|null] oder false ohne Platzhalter
+    private function ParseProfilePlaceholder(string $name)
+    {
+        $marker = "\x01";
+        $s = str_replace('%%', $marker, $name);
+        if (preg_match('/^([^%]*)%[-+ 0#]*\d*(?:\.(\d+))?[dfFu]([^%]*)$/', $s, $r) !== 1) {
+            return false;
+        }
+        return [
+            'prefix' => str_replace($marker, '%', $r[1]),
+            'suffix' => str_replace($marker, '%', $r[3]),
+            'digits' => ($r[2] ?? '') != '' ? (int) $r[2] : null,
+        ];
     }
 
     private function ScriptType2Name($scriptType)
