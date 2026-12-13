@@ -1519,7 +1519,7 @@ trait StubsCommonLib
             foreach ($associations as $a) {
                 $o = [
                     'Value'   => $a['Wert'],
-                    'Caption' => $a['Name'],
+                    'Caption' => $a['Name'] . $suffix, // wie im Profil
                 ];
                 if (($a['Icon'] ?? '') != '') {
                     $o['IconActive'] = true;
