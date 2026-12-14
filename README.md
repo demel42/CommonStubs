@@ -28,8 +28,8 @@ Alle Funktionen sind `private` (Ausnahmen: `SetValue()`, `GetValue()`, `GetValue
 `string|false CheckVarProfile4Value(string $ident, mixed $value)` – Name der Assoziation des Profils `$ident` zu `$value`<br>
 `array GetInstallVarProfilesFormItem()` – Schaltfläche „Variablenprofile erneut einrichten“ (ruft `InstallVarProfiles(true)` des Moduls)<br>
 <br>
-Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eigenschaft `use_presentation`, Default `false`):<br>
-`void RegisterPresentationProperty()` – Eigenschaft `use_presentation` registrieren (in `Create()`)<br>
+Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eigenschaft `use_presentation`):<br>
+`void RegisterPresentationProperty()` – Eigenschaft `use_presentation` registrieren (in `Create()`); Default `true` bei einer neu angelegten Instanz ab Symcon 9.0 (`IsNewInstance()`), sonst `false` – bestehende Instanzen bleiben nach einem Update bei den Variablenprofilen<br>
 `bool PresentationSupported()` – `true` ab Symcon 9.0<br>
 `bool UsePresentation()` – Darstellungen verwenden (unterstützt und Eigenschaft gesetzt)<br>
 `array GetPresentationFormItem()` – CheckBox „Darstellungen statt Variablenprofilen verwenden“ (unter Symcon 9.0 nicht sichtbar)<br>
@@ -101,6 +101,7 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 `array GetSystemLocation()` – Standort aus der Location-Instanz (`['latitude' => …, 'longitude' => …]`, sonst 0/0)<br>
 `array GetConfiguratorLocation(int $catID)` – Pfad der Kategorie als Liste von Namen (für `location` in Konfiguratoren)<br>
 `int GetConnectionID()` – ID der übergeordneten Instanz<br>
+`bool IsNewInstance()` – `true`, solange die Instanz neu angelegt wird (Konfiguration noch nie übernommen, `InstanceChanged` = 0), z. B. in `Create()`; bei Neustart oder Neuladen des Moduls `false`<br>
 `string GetModulePrefix()` – Präfix des Moduls (aus `module.json`)<br>
 `string GetModuleDir()` – Verzeichnis des Moduls (aus `CommonConstruct()`)<br>
 `string ScriptType2Name(int $scriptType)`, `string EventType2Name(int $eventType)`, `string ObjectType2Name(int $objectType)` – übersetzte Bezeichnung des Typs<br>

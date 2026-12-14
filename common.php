@@ -1413,11 +1413,25 @@ trait StubsCommonLib
     //       null = keine eigene Regel (Legacy-Profil), string = Profil, array = Darstellung
     //   typischerweise ModuleVarProfile(string $ident) – Definition eines eigenen Profils (für CreateVarProfile() und VarProfile2Presentation())
 
+    // true, solange die Instanz neu angelegt wird (Konfiguration noch nie übernommen, InstanceChanged == 0), z. B. in
+    // Create(); bei einer bestehenden Instanz (Neustart, Neuladen des Moduls) false
+    private function IsNewInstance()
+    {
+        if (IPS_InstanceExists($this->InstanceID) == false) {
+            return false;
+        }
+        $inst = IPS_GetInstance($this->InstanceID);
+        return $inst['InstanceChanged'] == 0;
+    }
+
     private static $PRESENTATION_MIN_VERSION = '9.0';
 
+    // Default: bei einer neu angelegten Instanz (ab Symcon 9.0) Darstellungen, sonst (bestehende Instanz, die die
+    // Eigenschaft erst mit einem Update bekommt) Variablenprofile wie bisher
     private function RegisterPresentationProperty()
     {
-        $this->RegisterPropertyBoolean('use_presentation', false);
+        $dflt = $this->PresentationSupported() && $this->IsNewInstance();
+        $this->RegisterPropertyBoolean('use_presentation', $dflt);
     }
 
     private function PresentationSupported()
