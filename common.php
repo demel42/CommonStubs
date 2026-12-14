@@ -1565,9 +1565,9 @@ trait StubsCommonLib
                     $o['IconValue'] = $a['Icon'];
                 }
                 if (($a['Farbe'] ?? -1) != -1) {
-                    // Schriftfarbe statt Hintergrund (näher an der Wirkung im Profil)
-                    $o['ContentColorActive'] = true;
-                    $o['ContentColorValue'] = $a['Farbe'];
+                    // Hintergrundfarbe wie im Profil (in Listen als farbiges Feld hinter dem Text, als eigene Kachel die ganze Kachel)
+                    $o['ColorActive'] = true;
+                    $o['ColorValue'] = $a['Farbe'];
                 }
                 $options[] = $o;
             }
@@ -1700,9 +1700,9 @@ trait StubsCommonLib
                 $iv['IconValue'] = $a['Icon'];
             }
             if (($a['Farbe'] ?? -1) != -1) {
-                // Schriftfarbe statt Hintergrund (näher an der Wirkung im Profil)
-                $iv['ContentColorActive'] = true;
-                $iv['ContentColorValue'] = $a['Farbe'];
+                // Hintergrundfarbe wie im Profil (in Listen als farbiges Feld hinter dem Text, als eigene Kachel die ganze Kachel)
+                $iv['ColorActive'] = true;
+                $iv['ColorValue'] = $a['Farbe'];
             }
             $intervals[] = $iv;
         }
