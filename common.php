@@ -3392,8 +3392,26 @@ trait StubsCommonLib
         $this->WriteApiCallStats($stats);
     }
 
+    // wechselnde Zahlen im Fehlertext von curl vereinheitlichen, damit gleiche Fehler zusammen gezählt werden,
+    // z.B. 'Operation timed out after 30002 milliseconds with 0 bytes received' → 'Operation timed out after 30s with no data received'
+    private function ApiCallNormalizeError(string $err)
+    {
+        $err = (string) preg_replace_callback('/after ([0-9]+) (milliseconds|ms)/', function ($m)
+        {
+            $sec = (int) round((int) $m[1] / 1000);
+            return 'after ' . ($sec > 0 ? $sec . 's' : '<1s');
+        }, $err);
+        $err = (string) preg_replace_callback('/with ([0-9]+) (out of [0-9]+ )?bytes received/', function ($m)
+        {
+            return 'with ' . ((int) $m[1] == 0 ? 'no' : 'partial') . ' data received';
+        }, $err);
+        return $err;
+    }
+
     private function ApiCallCollect(string $url, string $err, int $statuscode)
     {
+        $err = $this->ApiCallNormalizeError($err);
+
         $uri = '';
         $host = '';
         $cmd = '';

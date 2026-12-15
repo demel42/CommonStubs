@@ -185,7 +185,7 @@ dazu bei Bedarf in module.php: `string|false CompleteModuleUpdate(array $oldInfo
 `void AddModuleActivity(string $log, int $maxLen = 20)` – Eintrag für das Panel „Modul-Aktivitäten“ (nur im Buffer, ≈ 8000 Byte)<br>
 <br>
 `void ApiCallSetInfo(array $limits, string $notes)` – bekannte Begrenzungen der API und Hinweise für die Statistik<br>
-`void ApiCallCollect(string $url, string $err, int $statuscode)` – API-Aufruf zählen (nach Host, Befehl, Fehler, aufrufender Instanz)<br>
+`void ApiCallCollect(string $url, string $err, int $statuscode)` – API-Aufruf zählen (nach Host, Befehl, Fehler, aufrufender Instanz); wechselnde Zahlen im Fehlertext von curl werden vereinheitlicht (Dauer auf Sekunden gerundet, empfangene Bytes nur noch „no“/„partial data“), damit gleiche Fehler zusammen gezählt werden<br>
 `void ShowApiCallStats()` – Statistik als Popup<br>
 `void ClearApiCallStats()` – Statistik löschen<br>
 <br>
