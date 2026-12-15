@@ -1402,11 +1402,13 @@ trait StubsCommonLib
     private function GetInstallVarProfilesFormItem()
     {
         if ($this->HasPresentationProperty() && $this->UsePresentation()) {
+            $visible = method_exists($this, 'ModuleVarProfileNames') || method_exists($this, 'InstanceVarProfileNames');
             $item = [
                 'type'    => 'Button',
                 'caption' => 'Delete unused variable-profiles',
                 'onClick' => 'IPS_RequestAction($id, "DeleteVarProfiles", "");',
                 'confirm' => 'Deletes the own variable profiles of the variables of this instance, as far as no variable uses them any more. Variable profiles can also be used elsewhere, e.g. in scripts – only continue if you are sure that they are not used anywhere else. Continue?',
+                'visible' => $visible,
             ];
         } else {
             $item = [
@@ -1444,19 +1446,21 @@ trait StubsCommonLib
         }));
     }
 
-    // die eigenen (nicht ~…) Variablenprofile der Variablen dieser Instanz löschen, sofern keine Variable sie mehr verwendet
+    // die Variablenprofile des Moduls (ModuleVarProfileNames()) und der Instanz (InstanceVarProfileNames()) löschen,
+    //   sofern keine Variable sie mehr verwendet
     private function DeleteVarProfiles()
     {
+        $names = [];
+        if (method_exists($this, 'ModuleVarProfileNames')) {
+            $names = array_merge($names, $this->ModuleVarProfileNames());
+        }
+        if (method_exists($this, 'InstanceVarProfileNames')) {
+            $names = array_merge($names, $this->InstanceVarProfileNames());
+        }
         $candidates = [];
-        foreach (IPS_GetChildrenIDs($this->InstanceID) as $chldID) {
-            if (IPS_VariableExists($chldID) == false) {
-                continue;
-            }
-            $var = IPS_GetVariable($chldID);
-            foreach ([$var['VariableProfile'] ?? '', $var['VariablePresentation']['PROFILE'] ?? ''] as $p) {
-                if ($p != '' && substr($p, 0, 1) != '~' && IPS_VariableProfileExists($p)) {
-                    $candidates[$p] = 0;
-                }
+        foreach ($names as $p) {
+            if (substr($p, 0, 1) != '~' && IPS_VariableProfileExists($p)) {
+                $candidates[$p] = 0;
             }
         }
 
