@@ -1458,8 +1458,8 @@ trait StubsCommonLib
     private function CommonMaintainVariable(string $ident, string $name, int $varType, string $profile, int $position, bool $keep, bool $withAction = false)
     {
         $presentation = null;
-        if ($keep && $this->UsePresentation() && method_exists($this, 'ModuleMaintainVariable')) {
-            $presentation = $this->ModuleMaintainVariable($ident, $profile, $withAction);
+        if ($keep && $this->UsePresentation()) {
+            $presentation = $this->Profile2Presentation($ident, $profile, $varType, $withAction);
         }
         if ($presentation === null) {
             $presentation = $profile;
@@ -1474,6 +1474,103 @@ trait StubsCommonLib
             $r = $this->MaintainVariable($ident, $name, $varType, $profile, $position, $keep);
         }
         return $r;
+    }
+
+    // Darstellung (array), anderes Profil (string) oder null (Profil bleibt) zu einer Variable:
+    //   zuerst die Regel des Moduls (ModuleMaintainVariable()), sonst die Zuordnung der Standardprofile
+    private function Profile2Presentation(string $ident, string $profile, int $varType, bool $withAction)
+    {
+        $presentation = null;
+        if (method_exists($this, 'ModuleMaintainVariable')) {
+            $presentation = $this->ModuleMaintainVariable($ident, $profile, $withAction);
+        }
+        if ($presentation === null) {
+            $presentation = $this->StandardProfile2Presentation($profile, $varType, $withAction);
+        }
+        return $presentation;
+    }
+
+    // Darstellung zu einem Standardprofil (~…); null, wenn keine Zuordnung besteht (Profil bleibt)
+    //   Das Symbol des Profils wird übernommen, soweit die Darstellung eines kennt (Wertanzeige, Aufzählung, Schieberegler;
+    //   nicht Datum/Uhrzeit, Webinhalt, Farbe, Schalter)
+    private function StandardProfile2Presentation(string $profile, int $varType, bool $withAction)
+    {
+        switch ($profile) {
+            case '~UnixTimestamp':
+            case '~UnixTimestampDate':
+            case '~UnixTimestampTime':
+                if ($varType != VARIABLETYPE_INTEGER) {
+                    return null;
+                }
+                // wie das Profil in der Visualisierung: Datum als Zahl (TT.MM.JJJJ), Uhrzeit ohne Sekunden
+                return [
+                    'PRESENTATION'    => VARIABLE_PRESENTATION_DATE_TIME,
+                    'DATE'            => $profile == '~UnixTimestampTime' ? 0 : 1,
+                    'MONTH_TEXT'      => false,
+                    'DAY_OF_THE_WEEK' => false,
+                    'TIME'            => $profile == '~UnixTimestampDate' ? 0 : 1,
+                ];
+            case '~HTMLBox':
+                if ($varType != VARIABLETYPE_STRING) {
+                    return null;
+                }
+                return [
+                    'PRESENTATION' => VARIABLE_PRESENTATION_WEB_CONTENT,
+                    'HTML_TYPE'    => 0,
+                ];
+            case '~HexColor':
+                if ($varType != VARIABLETYPE_INTEGER) {
+                    return null;
+                }
+                return [
+                    'PRESENTATION' => VARIABLE_PRESENTATION_COLOR,
+                    'ENCODING'     => 0,
+                ];
+            case '~Switch':
+                if ($varType != VARIABLETYPE_BOOLEAN) {
+                    return null;
+                }
+                if ($withAction) {
+                    return [
+                        'PRESENTATION' => VARIABLE_PRESENTATION_SWITCH,
+                    ];
+                }
+                // ohne Aktion: Wertanzeige mit den Texten/Farben des Profils
+                break;
+            case '~Alert':
+            case '~Alert.Reversed':
+                if ($varType != VARIABLETYPE_BOOLEAN) {
+                    return null;
+                }
+                break;
+            case '~Intensity.1':
+                if ($varType != VARIABLETYPE_FLOAT) {
+                    return null;
+                }
+                // 0..1 als Prozent
+                $presentation = [
+                    'PRESENTATION' => $withAction ? VARIABLE_PRESENTATION_SLIDER : VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                    'PERCENTAGE'   => true,
+                    'MIN'          => 0,
+                    'MAX'          => 1,
+                    'DIGITS'       => 0,
+                    'SUFFIX'       => ' %',
+                    'ICON'         => 'Intensity',
+                ];
+                if ($withAction) {
+                    $presentation['STEP_SIZE'] = 0.05;
+                }
+                return $presentation;
+            default:
+                return null;
+        }
+
+        // Zuordnungen aus dem Profil übernehmen
+        $def = $this->GetVarProfileDef($profile);
+        if ($def === false) {
+            return null;
+        }
+        return $this->VarProfile2Presentation($def, $withAction);
     }
 
     // Darstellung für ein Profil mit Assoziationen (Auswahlliste); null, wenn nicht anwendbar
@@ -1806,11 +1903,9 @@ trait StubsCommonLib
         if ($varID == false) {
             return false;
         }
-        $withAction = IPS_GetVariable($varID)['VariableAction'] > 0;
-        $presentation = null;
-        if (method_exists($this, 'ModuleMaintainVariable')) {
-            $presentation = $this->ModuleMaintainVariable($ident, $profile, $withAction);
-        }
+        $var = IPS_GetVariable($varID);
+        $withAction = $var['VariableAction'] > 0;
+        $presentation = $this->Profile2Presentation($ident, $profile, $var['VariableType'], $withAction);
         return $this->UpdateVariablePresentation($ident, $presentation ?? $profile);
     }
 
