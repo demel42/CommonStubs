@@ -1397,14 +1397,100 @@ trait StubsCommonLib
         return $formAction;
     }
 
+    // Schaltfläche im Experten-Bereich: ohne Darstellungen „Variablenprofile erneut einrichten“,
+    //   bei gewählten Darstellungen statt dessen „nicht mehr benutzte Variablenprofile löschen“ (mit Rückfrage)
     private function GetInstallVarProfilesFormItem()
     {
-        $item = [
-            'type'    => 'Button',
-            'caption' => 'Re-install variable-profiles',
-            'onClick' => 'IPS_RequestAction($id, "InstallVarProfiles", "");'
-        ];
+        if ($this->HasPresentationProperty() && $this->UsePresentation()) {
+            $item = [
+                'type'    => 'Button',
+                'caption' => 'Delete unused variable-profiles',
+                'onClick' => 'IPS_RequestAction($id, "DeleteVarProfiles", "");',
+                'confirm' => 'Deletes the own variable profiles of the variables of this instance, as far as no variable uses them any more. Variable profiles can also be used elsewhere, e.g. in scripts – only continue if you are sure that they are not used anywhere else. Continue?',
+            ];
+        } else {
+            $item = [
+                'type'    => 'Button',
+                'caption' => 'Re-install variable-profiles',
+                'onClick' => 'IPS_RequestAction($id, "InstallVarProfiles", "");',
+            ];
+        }
         return $item;
+    }
+
+    // Instanz hat die Eigenschaft 'use_presentation' (nicht z. B. IO, Konfigurator)
+    private function HasPresentationProperty()
+    {
+        $cfg = @json_decode(IPS_GetConfiguration($this->InstanceID), true);
+        return is_array($cfg) && isset($cfg['use_presentation']);
+    }
+
+    // Profile, die eine Variable tatsächlich verwendet (eigenes Profil, Legacy-Profil einer Darstellung,
+    //   Profil ohne Darstellung)
+    private function VarProfilesInUse(array $var)
+    {
+        $profiles = [];
+        $profiles[] = $var['VariableCustomProfile'] ?? '';
+        $profiles[] = $var['VariableCustomPresentation']['PROFILE'] ?? '';
+        $presentation = $var['VariablePresentation'] ?? [];
+        if ($presentation == []) {
+            $profiles[] = $var['VariableProfile'] ?? '';
+        } else {
+            $profiles[] = $presentation['PROFILE'] ?? '';
+        }
+        return array_values(array_filter(array_unique($profiles), function ($p)
+        {
+            return $p != '';
+        }));
+    }
+
+    // die eigenen (nicht ~…) Variablenprofile der Variablen dieser Instanz löschen, sofern keine Variable sie mehr verwendet
+    private function DeleteVarProfiles()
+    {
+        $candidates = [];
+        foreach (IPS_GetChildrenIDs($this->InstanceID) as $chldID) {
+            if (IPS_VariableExists($chldID) == false) {
+                continue;
+            }
+            $var = IPS_GetVariable($chldID);
+            foreach ([$var['VariableProfile'] ?? '', $var['VariablePresentation']['PROFILE'] ?? ''] as $p) {
+                if ($p != '' && substr($p, 0, 1) != '~' && IPS_VariableProfileExists($p)) {
+                    $candidates[$p] = 0;
+                }
+            }
+        }
+
+        foreach (IPS_GetVariableList() as $varID) {
+            $var = IPS_GetVariable($varID);
+            foreach ($this->VarProfilesInUse($var) as $p) {
+                if (isset($candidates[$p])) {
+                    $candidates[$p]++;
+                }
+            }
+        }
+
+        $deleted = [];
+        $kept = [];
+        ksort($candidates);
+        foreach ($candidates as $p => $n) {
+            if ($n > 0) {
+                $kept[] = $p . ' (' . $n . ')';
+                continue;
+            }
+            if (@IPS_DeleteVariableProfile($p)) {
+                $deleted[] = $p;
+            } else {
+                $kept[] = $p . ' (' . $this->Translate('error') . ')';
+            }
+        }
+        $this->SendDebug(__FUNCTION__, 'deleted=' . implode(', ', $deleted) . ', kept=' . implode(', ', $kept), 0);
+        if ($deleted != []) {
+            $this->LogMessage('deleted unused variable profiles: ' . implode(', ', $deleted), KL_NOTIFY);
+        }
+
+        $msg = $this->Translate('Deleted variable profiles') . ': ' . ($deleted == [] ? '-' : implode(', ', $deleted)) . PHP_EOL
+            . $this->Translate('Still in use (number of variables)') . ': ' . ($kept == [] ? '-' : implode(', ', $kept));
+        $this->PopupMessage($msg);
     }
 
     // Darstellungen (PRESENTATION, ab Symcon 9.0) statt Variablenprofilen – wählbar per Instanz-Eigenschaft 'use_presentation'.
@@ -1471,6 +1557,19 @@ trait StubsCommonLib
             $msg = 'invalid presentation for ' . $ident . ': ' . ($err['message'] ?? '') . ', fallback to profile "' . $profile . '"';
             $this->SendDebug(__FUNCTION__, $msg, 0);
             $this->LogMessage($msg, KL_WARNING);
+            // bei Darstellungen werden keine Variablenprofile angelegt: fehlendes Profil des Moduls nachlegen
+            if ($profile != '' && substr($profile, 0, 1) != '~' && IPS_VariableProfileExists($profile) == false) {
+                if (method_exists($this, 'InstallVarProfiles')) {
+                    $this->InstallVarProfiles(false);
+                }
+                if (method_exists($this, 'InstallInstanceVarProfiles')) {
+                    $this->InstallInstanceVarProfiles();
+                }
+                if (IPS_VariableProfileExists($profile) == false) {
+                    $this->SendDebug(__FUNCTION__, 'variable profile "' . $profile . '" not found, using none', 0);
+                    $profile = '';
+                }
+            }
             $r = $this->MaintainVariable($ident, $name, $varType, $profile, $position, $keep);
         }
         return $r;
@@ -2596,6 +2695,10 @@ trait StubsCommonLib
                 break;
             case 'InstallVarProfiles':
                 $this->InstallVarProfiles(true);
+                $r = true;
+                break;
+            case 'DeleteVarProfiles':
+                $this->DeleteVarProfiles();
                 $r = true;
                 break;
             case 'ShowApiCallStats':

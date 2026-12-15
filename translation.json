@@ -30,6 +30,12 @@
 			"__actions__": "ExpertPanel",
 			"Expert area": "Experten-Bereich",
 			"Re-install variable-profiles": "Variablenprofile erneut einrichten",
+			"Delete unused variable-profiles": "Nicht mehr benutzte Variablenprofile löschen",
+			"Deletes the own variable profiles of the variables of this instance, as far as no variable uses them any more. Variable profiles can also be used elsewhere, e.g. in scripts – only continue if you are sure that they are not used anywhere else. Continue?":
+				"Löscht die eigenen Variablenprofile der Variablen dieser Instanz, soweit keine Variable sie mehr verwendet. Variablenprofile können auch anderweitig benutzt werden, z. B. in Skripten – nur fortfahren, wenn sicher ist, dass sie nirgendwo sonst verwendet werden. Fortfahren?",
+			"Deleted variable profiles": "Gelöschte Variablenprofile",
+			"Still in use (number of variables)": "Noch in Verwendung (Anzahl Variablen)",
+			"error": "Fehler",
 			"Use presentations instead of variable profiles": "Darstellungen statt Variablenprofilen verwenden",
 
 			"__actions__": "TestPanel",
