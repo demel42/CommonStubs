@@ -102,6 +102,17 @@ trait StubsCommonLib
                     break;
                 }
             }
+        } elseif (method_exists($this, 'ModuleVarProfile')) {
+            // Profil nicht angelegt (z. B. bei Darstellungen): Definition des Moduls verwenden
+            $def = $this->ModuleVarProfile($ident);
+            if (is_array($def)) {
+                foreach ((array) ($def['associations'] ?? []) as $a) {
+                    if ($value == ($a['Wert'] ?? null)) {
+                        $name = $a['Name'] ?? false;
+                        break;
+                    }
+                }
+            }
         }
         return $name;
     }
