@@ -94,7 +94,7 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 `mixed GetArrayElem(mixed $data, string $var, mixed $dflt, ?bool &$fnd = null)` – Element über einen Punkt-Pfad (z. B. `'body.homes'`), sonst `$dflt`; `$data` darf auch kein Array sein; `$fnd` zeigt, ob es gefunden wurde<br>
 `string LimitOutput(mixed $str, ?int $maxLength = null)` – Text für Debug/Ausgaben kürzen (Default: ein Zehntel von `ScriptOutputBufferLimit`); ein Array wird mit `print_r()` umgewandelt<br>
 `string MaskSecrets(mixed $str, array $secrets = [], array $fields = [])` – Geheimnisse (Token, Keys, Passwörter …) in Debug-Ausgaben durch `***` ersetzen: bekannte Werte aus `$secrets` sowie Felder mit typischen Namen (token, secret, pass, auth, cookie …) bzw. aus `$fields`; erkennt JSON, urlencoded/Query, Header, `print_r()` und XML (Details im Kommentar in `common.php`)<br>
-`void SetUnmaskSecrets(int $hours)` – `MaskSecrets()` für `$hours` Stunden abschalten (`0`: wieder maskieren); nur im Buffer, ein Neustart setzt zurück; Schalter im Formular über `GetInformationFormAction(true)`<br>
+`void SetUnmaskSecrets(int $hours)` – `MaskSecrets()` für `$hours` Stunden abschalten (`0`: wieder maskieren); nur im Buffer, ein Neustart setzt zurück; Schalter im Formular über `GetLoggingDebugFormElements(true)` (bzw. `GetInformationFormAction(true)`): Zustand, Hinweis und jeweils nur die passende Schaltfläche<br>
 `int GetUnmaskSecretsUntil()` – Zeitpunkt, bis zu dem nicht maskiert wird (`0`: maskiert)<br>
 <br>
 `string bool2str(bool $bval)` – `'true'`/`'false'`<br>
@@ -155,24 +155,29 @@ dazu bei Bedarf in module.php: `string|false CompleteModuleUpdate(array $oldInfo
 ## Konfigurationsformular
 
 `string GetConfigurationForm()` – Formular aus `GetFormElements()`, `GetFormActions()`, `GetFormStatus()` und den Übersetzungen<br>
-`array GetCommonFormElements(string $title)` – Elemente am Anfang des Formulars: Popup für `PopupMessage()`, ggf. Logo (`GetBrandImage()` des Moduls), Titel, Hinweise zu Update, fehlender übergeordneter Instanz, Konfiguration und Voraussetzungen<br>
+`array GetCommonFormElements(string $title)` – Elemente am Anfang des Formulars: Popup für `PopupMessage()`, ggf. Logo (`GetBrandImage()` des Moduls), Titel und rechts daneben die Version (`GetModuleVersionText()`; rechtsbündig ab Symcon 9.1), Hinweise zu Update, fehlender übergeordneter Instanz, Konfiguration und Voraussetzungen<br>
 `void PopupMessage(string $text)` – Text als Popup im offenen Formular anzeigen<br>
 `bool CommonRequestAction(string $ident, mixed $params)` – Aktionen der gemeinsamen Formular-Elemente; `true`, wenn `$ident` behandelt wurde<br>
 <br>
 `array GetCompleteUpdateFormAction()` – Schaltfläche „Update abschließen“<br>
-`array GetInformationFormAction(bool $withUnmaskSecrets = false)` – Panel „Information“ (Modul, Version, Ressourcenverbrauch); `$withUnmaskSecrets` blendet den Schalter für `MaskSecrets()` ein<br>
+`array GetLoggingDebugFormElements(bool $withUnmaskSecrets = false)` – für den Elemente-Bereich: Panel „Protokollierung und Debug“ mit den Properties `log_no_parent` („Meldung erzeugen, wenn der Gateway inaktiv ist“) und `collectApiCallStats` („Daten von API-Aufrufen sammeln“, dazu die Schaltflächen aus `GetApiCallStatsFormItem()`, sichtbar wenn aktiv), soweit die Instanz sie hat; `$withUnmaskSecrets` fügt die Schalter für `MaskSecrets()` hinzu; liefert `[]` (nichts davon vorhanden) oder `[Panel]` – Einbindung: `$formElements = array_merge($formElements, $this->GetLoggingDebugFormElements(true));`<br>
+`array GetInformationFormItem()` – für den Experten-Bereich (bzw. die Aktionen bei nicht abgeschlossenem Update): Schaltflächen „Modul-Informationen“ und „Ressourcenverbrauch“, jeweils als Dialog; beim Öffnen werden die Modul-Informationen auch ins Debug geschrieben<br>
+`array GetInformationFormAction(bool $withUnmaskSecrets = false)` – (bisheriges) Panel „Information“ im Aktionsbereich (Modul, Version, Ressourcenverbrauch); `$withUnmaskSecrets` blendet den Schalter für `MaskSecrets()` ein; ersetzt durch `GetLoggingDebugFormElements()` und `GetInformationFormItem()`<br>
 `array GetReferencesFormAction()` – Panel „Referenzen“ (verwendete und verwendende Objekte, Statusvariablen, Timer)<br>
 `array GetModuleActivityFormAction()` – Panel „Modul-Aktivitäten“, als letzte Aktion<br>
 `array GetRefreshDataCacheFormAction()` – Hinweis und Schaltfläche „Cache aktualisieren“ (für Konfiguratoren)<br>
 `array GetApiCallStatsFormItem()` – Schaltflächen „API-Aufrufstatistik anzeigen/löschen“<br>
 <br>
 `array GetModuleInfo(int $instID)` – Angaben zu Modul und Bibliothek (Version, Build, Datum, Quelle Store/Git)<br>
-`string InstanceInfo(int $instID)` – Angaben zur Instanz als Text (für das Panel „Information“)<br>
+`string InstanceInfo(int $instID)` – Angaben zu Modul, Bibliothek, Quelle und System (Symcon-Version, Plattform, PHP) als Text (für den Dialog „Modul-Informationen“); schreibt dazu zwei kompakte Zeilen `ModuleInformation` ins Debug<br>
+`void DebugModuleInformation()` – die zwei Zeilen `ModuleInformation` ins Debug (nur bei laufendem System); aufgerufen aus `MaintainReferences()`, also bei jedem `ApplyChanges()`<br>
+`string GetModuleVersionText()` – kompakte Versionsangabe `<Version> #<Build> @ <Datum>`<br>
+`bool HasInstanceProperty(string $name)` – hat die Instanz eine Property dieses Namens<br>
 `array ExplodeReferences(int $instID)` – Daten für das Panel „Referenzen“<br>
 
 ## Referenzen und Nachrichten
 
-`void MaintainReferences(?array $propertyNames = null)` – alle Referenzen der Instanz neu setzen: die Objekt-IDs aus den genannten Integer-Properties<br>
+`void MaintainReferences(?array $propertyNames = null)` – alle Referenzen der Instanz neu setzen: die Objekt-IDs aus den genannten Integer-Properties; schreibt dabei die Modul-Informationen ins Debug (`DebugModuleInformation()`)<br>
 `void MaintainReferences4Script(string $text)` – zusätzlich Objekt-IDs aus einem Skripttext als Referenzen<br>
 `void MaintainReferences4Action(mixed $action)` – zusätzlich Ziel- und Skript-Referenzen einer Aktion (Array oder JSON)<br>
 `void UnregisterMessages(array $messagesIds)` – alle Registrierungen dieser Nachrichten-IDs aufheben<br>

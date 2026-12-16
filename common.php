@@ -792,8 +792,18 @@ trait StubsCommonLib
         return $this->Translate('Secrets are masked in debug');
     }
 
+    private function GetUnmaskSecretsHintText()
+    {
+        if ($this->GetUnmaskSecretsUntil() > 0) {
+            return $this->Translate('Attention: the debug may contain information that is private and/or secret.');
+        }
+        return $this->Translate('Note: typical secrets are replaced by placeholders in the debug; complete anonymisation cannot be guaranteed.');
+    }
+
+    // Formular-Elemente zu MaskSecrets(): Zustand, Hinweis und nur die gerade sinnvolle Schaltfläche
     private function GetUnmaskSecretsFormItems()
     {
+        $unmasked = $this->GetUnmaskSecretsUntil() > 0;
         $items = [
             [
                 'type'    => 'Label',
@@ -801,8 +811,16 @@ trait StubsCommonLib
                 'caption' => $this->GetUnmaskSecretsStatusText(),
             ],
             [
-                'type'  => 'RowLayout',
-                'items' => [
+                'type'    => 'Label',
+                'name'    => 'UnmaskSecrets_hint',
+                'italic'  => true,
+                'caption' => $this->GetUnmaskSecretsHintText(),
+            ],
+            [
+                'type'    => 'RowLayout',
+                'name'    => 'UnmaskSecrets_show',
+                'visible' => $unmasked == false,
+                'items'   => [
                     [
                         'type'    => 'NumberSpinner',
                         'name'    => 'UnmaskSecrets_hours',
@@ -818,15 +836,26 @@ trait StubsCommonLib
                         'caption' => 'Show secrets in debug',
                         'onClick' => 'IPS_RequestAction($id, "UnmaskSecrets", $UnmaskSecrets_hours);',
                     ],
-                    [
-                        'type'    => 'Button',
-                        'caption' => 'Mask secrets again',
-                        'onClick' => 'IPS_RequestAction($id, "UnmaskSecrets", 0);',
-                    ],
                 ],
+            ],
+            [
+                'type'    => 'Button',
+                'name'    => 'UnmaskSecrets_mask',
+                'visible' => $unmasked,
+                'caption' => 'Mask secrets again',
+                'onClick' => 'IPS_RequestAction($id, "UnmaskSecrets", 0);',
             ],
         ];
         return $items;
+    }
+
+    private function UpdateUnmaskSecretsFormItems()
+    {
+        $unmasked = $this->GetUnmaskSecretsUntil() > 0;
+        $this->UpdateFormField('UnmaskSecrets_status', 'caption', $this->GetUnmaskSecretsStatusText());
+        $this->UpdateFormField('UnmaskSecrets_hint', 'caption', $this->GetUnmaskSecretsHintText());
+        $this->UpdateFormField('UnmaskSecrets_show', 'visible', $unmasked == false);
+        $this->UpdateFormField('UnmaskSecrets_mask', 'visible', $unmasked);
     }
 
     private function HttpCode2Text(int $code)
@@ -1198,9 +1227,9 @@ trait StubsCommonLib
         return $info;
     }
 
+    // Angaben zu Modul, Library, Quelle und System: Text für das Formular, dazu zwei kompakte Zeilen im Debug
     private function InstanceInfo(int $instID)
     {
-        $obj = IPS_GetObject($instID);
         $inst = IPS_GetInstance($instID);
         $mod = IPS_GetModule($inst['ModuleInfo']['ModuleID']);
         $lib = IPS_GetLibrary($mod['LibraryID']);
@@ -1217,34 +1246,39 @@ trait StubsCommonLib
         $s .= 'Library "' . $lib['Name'] . '"' . PHP_EOL;
         $s .= '  GUID: ' . $lib['LibraryID'] . PHP_EOL;
         $s .= '  Version: ' . $lib['Version'] . PHP_EOL;
-        $m[] = 'version=' . $lib['Version'];
+        $v = $lib['Version'];
         if ($lib['Build'] > 0) {
             $s .= '  Build: ' . $lib['Build'] . PHP_EOL;
-            $m[] = 'build=' . $lib['Build'];
+            $v .= ' #' . $lib['Build'];
         }
         $ts = $lib['Date'];
         $d = $ts > 0 ? date('d.m.Y H:i:s', $ts) : '';
         $s .= '  Date: ' . $d . PHP_EOL;
-        $m[] = 'date=' . $d;
+        if ($d != '') {
+            $v .= ' @ ' . $d;
+        }
+        $m[] = 'version=' . $v;
 
-        $src = '';
+        $src = [];
+        $msrc = [];
         $scIDs = (array) IPS_GetInstanceListByModuleID('{F45B5D1F-56AE-4C61-9AB2-C87C63149EC3}'); // Store Control
         if (count($scIDs) > 0) {
             $scList = SC_GetModuleInfoList($scIDs[0]);
             foreach ($scList as $sc) {
                 if ($sc['LibraryID'] == $lib['LibraryID']) {
-                    $src = ($src != '' ? ' + ' : '') . 'ModuleStore';
                     switch ($sc['Channel']) {
                         case 1:
-                            $src .= '/Beta';
+                            $c = 'ModuleStore/Beta';
                             break;
                         case 2:
-                            $src .= '/Testing';
+                            $c = 'ModuleStore/Testing';
                             break;
                         default:
+                            $c = 'ModuleStore';
                             break;
                     }
-                    $m[] = 'source=' . $src;
+                    $src[] = $c;
+                    $msrc[] = $c;
                     break;
                 }
             }
@@ -1266,23 +1300,24 @@ trait StubsCommonLib
                     if (preg_match('/^([^:]*):\/\/[^@]*@(.*)$/', $url, $p)) {
                         $url = $p[1] . '://' . $p[2];
                     }
-                    $src = ($src != '' ? ' + ' : '') . $url;
                     $branch = $r['ModuleBranch'];
                     switch ($branch) {
                         case 'master':
                         case 'main':
-                            $m[] = 'source=git';
+                            $src[] = $url;
+                            $msrc[] = 'git';
                             break;
                         default:
-                            $src .= ' [' . $branch . ']';
-                            $m[] = 'source=git' . $src . '[' . $branch . ']';
+                            $src[] = $url . ' [' . $branch . ']';
+                            $msrc[] = 'git [' . $branch . ']';
                             break;
                     }
                     break;
                 }
             }
         }
-        $s .= '  Source: ' . $src . PHP_EOL;
+        $s .= '  Source: ' . implode(' + ', $src) . PHP_EOL;
+        $m[] = 'source=' . ($msrc != [] ? implode(' + ', $msrc) : '-');
 
         @$updateInfo = $this->ReadAttributeString('UpdateInfo');
         if ($updateInfo != false) {
@@ -1291,10 +1326,36 @@ trait StubsCommonLib
             $u = $ts > 0 ? date('d.m.Y H:i:s', $ts) : '-';
             $s .= PHP_EOL;
             $s .= 'Updated: ' . $u . PHP_EOL;
+            $m[] = 'updated=' . $u;
         }
 
-        $this->SendDebug(__FUNCTION__, implode(', ', $m) . ', translation=' . $this->GetTranslationInfo(), 0);
+        $m[] = 'translation=' . $this->GetTranslationInfo();
+
+        $kernel = IPS_GetKernelVersion();
+        $rev = substr(IPS_GetKernelRevision(), 0, 7);
+        $ts = IPS_GetKernelDate();
+        $kd = $ts > 0 ? date('d.m.Y H:i', $ts) : '';
+        $kernel_info = $kernel . ' (' . $rev . ($kd != '' ? ' @ ' . $kd : '') . ')';
+        $platform = IPS_GetKernelPlatform();
+        if (function_exists('IPS_GetKernelArchitecture')) {
+            $platform .= '/' . IPS_GetKernelArchitecture();
+        }
+        $s .= PHP_EOL;
+        $s .= 'Symcon ' . $kernel_info . PHP_EOL;
+        $s .= '  Platform: ' . $platform . PHP_EOL;
+        $s .= '  PHP: ' . PHP_VERSION . PHP_EOL;
+
+        $this->SendDebug('ModuleInformation', implode(', ', $m), 0);
+        $this->SendDebug('ModuleInformation', 'kernel=' . $kernel_info . ', platform=' . $platform . ', php=' . PHP_VERSION, 0);
         return $s;
+    }
+
+    // Modul-Informationen ins Debug (bei laufendem System, z. B. aus ApplyChanges() über MaintainReferences())
+    private function DebugModuleInformation()
+    {
+        if (IPS_GetKernelRunlevel() == KR_READY) {
+            $this->InstanceInfo($this->InstanceID);
+        }
     }
 
     // $withUnmaskSecrets: Schalter für MaskSecrets() ("Geheimnisse im Debug anzeigen") einblenden
@@ -1309,76 +1370,7 @@ trait StubsCommonLib
                     'type'    => 'Label',
                     'caption' => '',
                 ],
-                [
-                    'type'     => 'List',
-                    'name'     => 'InstanceInfo_Resources',
-                    'columns'  => [
-                        [
-                            'name'     => 'date',
-                            'width'    => '90px',
-                            'caption'  => 'Date',
-                        ],
-                        [
-                            'name'     => 'cnt',
-                            'width'    => '100px',
-                            'align'    => 'right',
-                            'caption'  => 'Call count',
-                        ],
-                        [
-                            'name'     => '',
-                            'width'    => '20px',
-                        ],
-                        [
-                            'name'     => '',
-                            'width'    => '70px',
-                            'caption'  => 'Memory:',
-                        ],
-                        [
-                            'name'     => 'memory_avg',
-                            'width'    => '90px',
-                            'caption'  => 'Average',
-                        ],
-                        [
-                            'name'     => 'memory_min',
-                            'width'    => '90px',
-                            'caption'  => 'Min',
-                        ],
-                        [
-                            'name'     => 'memory_max',
-                            'width'    => '90px',
-                            'caption'  => 'Max',
-                        ],
-                        [
-                            'name'     => '',
-                            'width'    => '20px',
-                        ],
-                        [
-                            'name'     => '',
-                            'width'    => '70px',
-                            'caption'  => 'Duration:',
-                        ],
-                        [
-                            'name'     => 'duration_avg',
-                            'width'    => '90px',
-                            'caption'  => 'Average',
-                        ],
-                        [
-                            'name'     => 'duration_min',
-                            'width'    => '90px',
-                            'caption'  => 'Min',
-                        ],
-                        [
-                            'name'     => 'duration_max',
-                            'width'    => '90px',
-                            'caption'  => 'Max',
-                        ],
-                    ],
-                    'add'      => false,
-                    'delete'   => false,
-                    'rowCount' => 0,
-                    'values'   => [],
-                    'caption'  => 'Resource usage',
-                ],
+                $this->GetResourceUsageFormItem('InstanceInfo_Resources'),
 
                 [
                     'type'    => 'Button',
@@ -1395,6 +1387,198 @@ trait StubsCommonLib
             }
         }
         return $formAction;
+    }
+
+    // Tabelle „Ressourcenverbrauch“; Werte per UpdateFormData (Bereich $name)
+    private function GetResourceUsageFormItem(string $name, bool $withCaption = true)
+    {
+        $item = [
+            'type'     => 'List',
+            'name'     => $name,
+            'columns'  => [
+                [
+                    'name'     => 'date',
+                    'width'    => '90px',
+                    'caption'  => 'Date',
+                ],
+                [
+                    'name'     => 'cnt',
+                    'width'    => '130px',
+                    'align'    => 'right',
+                    'caption'  => 'Call count',
+                ],
+                [
+                    'name'     => '',
+                    'width'    => '20px',
+                ],
+                [
+                    'name'     => '',
+                    'width'    => '100px',
+                    'caption'  => 'Memory:',
+                ],
+                [
+                    'name'     => 'memory_avg',
+                    'width'    => '90px',
+                    'caption'  => 'Average',
+                ],
+                [
+                    'name'     => 'memory_min',
+                    'width'    => '90px',
+                    'caption'  => 'Min',
+                ],
+                [
+                    'name'     => 'memory_max',
+                    'width'    => '90px',
+                    'caption'  => 'Max',
+                ],
+                [
+                    'name'     => '',
+                    'width'    => '20px',
+                ],
+                [
+                    'name'     => '',
+                    'width'    => '100px',
+                    'caption'  => 'Duration:',
+                ],
+                [
+                    'name'     => 'duration_avg',
+                    'width'    => '90px',
+                    'caption'  => 'Average',
+                ],
+                [
+                    'name'     => 'duration_min',
+                    'width'    => '90px',
+                    'caption'  => 'Min',
+                ],
+                [
+                    'name'     => 'duration_max',
+                    'width'    => '90px',
+                    'caption'  => 'Max',
+                ],
+            ],
+            'add'      => false,
+            'delete'   => false,
+            'rowCount' => 0,
+            'values'   => [],
+        ];
+        if ($withCaption) {
+            $item['caption'] = 'Resource usage';
+        }
+        return $item;
+    }
+
+    // Kompakte Versionsangabe der Library: "<Version> #<Build> @ <Datum>"
+    private function GetModuleVersionText()
+    {
+        $inst = IPS_GetInstance($this->InstanceID);
+        $mod = IPS_GetModule($inst['ModuleInfo']['ModuleID']);
+        $lib = IPS_GetLibrary($mod['LibraryID']);
+
+        $s = $lib['Version'];
+        if ($lib['Build'] > 0) {
+            $s .= ' #' . $lib['Build'];
+        }
+        if ($lib['Date'] > 0) {
+            $s .= ' @ ' . date('d.m.Y H:i', $lib['Date']);
+        }
+        return $s;
+    }
+
+    // Hat die Instanz eine Eigenschaft (Property) dieses Namens?
+    private function HasInstanceProperty(string $name)
+    {
+        $cfg = @json_decode(IPS_GetConfiguration($this->InstanceID), true);
+        return is_array($cfg) && array_key_exists($name, $cfg);
+    }
+
+    // Formular-Elemente: Panel „Protokollierung und Debug“ – Properties 'log_no_parent' und 'collectApiCallStats'
+    // (soweit vorhanden) sowie optional die Schalter zu MaskSecrets(); liefert [] oder [ <Panel> ]
+    private function GetLoggingDebugFormElements(bool $withUnmaskSecrets = false)
+    {
+        $items = [];
+
+        if ($this->HasInstanceProperty('log_no_parent')) {
+            $items[] = [
+                'type'    => 'CheckBox',
+                'name'    => 'log_no_parent',
+                'caption' => 'Generate message when the gateway is inactive',
+            ];
+        }
+
+        if ($this->HasInstanceProperty('collectApiCallStats')) {
+            $items[] = [
+                'type'    => 'CheckBox',
+                'name'    => 'collectApiCallStats',
+                'caption' => 'Collect data of API calls',
+            ];
+            $item = $this->GetApiCallStatsFormItem();
+            $item['name'] = 'ApiCallStats_buttons';
+            $item['visible'] = $this->ReadPropertyBoolean('collectApiCallStats');
+            $items[] = $item;
+        }
+
+        if ($withUnmaskSecrets) {
+            if ($items != []) {
+                $items[] = [
+                    'type'    => 'Label',
+                ];
+            }
+            foreach ($this->GetUnmaskSecretsFormItems() as $item) {
+                $items[] = $item;
+            }
+        }
+
+        if ($items == []) {
+            return [];
+        }
+
+        return [
+            [
+                'type'     => 'ExpansionPanel',
+                'caption'  => 'Logging and debug',
+                'expanded' => false,
+                'items'    => $items,
+            ],
+        ];
+    }
+
+    // Formular-Element (z. B. für den Experten-Bereich): Schaltflächen „Modul-Informationen“ und „Ressourcenverbrauch“,
+    // jeweils als Dialog; beim Öffnen werden die Informationen auch im Debug ausgegeben
+    private function GetInformationFormItem()
+    {
+        $item = [
+            'type'  => 'RowLayout',
+            'items' => [
+                [
+                    'type'    => 'PopupButton',
+                    'caption' => 'Module information',
+                    'onClick' => 'IPS_RequestAction($id, "UpdateFormData", json_encode(["area" => "ModuleInformation"]));',
+                    'popup'   => [
+                        'caption' => 'Module information',
+                        'items'   => [
+                            [
+                                'type'    => 'Label',
+                                'name'    => 'ModuleInformation',
+                                'caption' => '',
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'type'    => 'PopupButton',
+                    'caption' => 'Resource usage',
+                    'onClick' => 'IPS_RequestAction($id, "UpdateFormData", json_encode(["area" => "ResourceUsage"]));',
+                    'popup'   => [
+                        'caption' => 'Resource usage',
+                        'width'   => '1100px',
+                        'items'   => [
+                            $this->GetResourceUsageFormItem('ResourceUsage', false),
+                        ],
+                    ],
+                ],
+            ],
+        ];
+        return $item;
     }
 
     // Schaltfläche im Experten-Bereich: ohne Darstellungen „Variablenprofile erneut einrichten“,
@@ -2133,8 +2317,11 @@ trait StubsCommonLib
         return $id >= 10000 && $id <= 59999;
     }
 
+    // wird in ApplyChanges() aufgerufen: Referenzen neu setzen, dazu Modul-Informationen ins Debug
     private function MaintainReferences(?array $propertyNames = null)
     {
+        $this->DebugModuleInformation();
+
         $refs = $this->GetReferenceList();
         foreach ($refs as $ref) {
             $this->UnregisterReference($ref);
@@ -2611,13 +2798,53 @@ trait StubsCommonLib
         $this->UpdateFormField('MessagePopup', 'visible', true);
     }
 
+    // Tabelle „Ressourcenverbrauch“ (heute und die letzten Tage, aus Attribut ModuleStats)
+    private function GetResourceUsageValues()
+    {
+        $values = [];
+
+        @$stats = $this->ReadAttributeString('ModuleStats');
+        @$stats = json_decode((string) $stats, true);
+        if ($stats == false) {
+            $stats = [];
+        }
+
+        $current = isset($stats['current']) ? $stats['current'] : [];
+        $values[] = [
+            'date'         => $this->Translate('today'),
+            'cnt'          => (int) $this->GetArrayElem($current, 'cnt', 0),
+            'memory_avg'   => $this->size2str((int) $this->GetArrayElem($current, 'memory.avg', 0)),
+            'memory_min'   => $this->size2str((int) $this->GetArrayElem($current, 'memory.min', 0)),
+            'memory_max'   => $this->size2str((int) $this->GetArrayElem($current, 'memory.max', 0)),
+            'duration_avg' => $this->msec2str((int) $this->GetArrayElem($current, 'duration.avg', 0)),
+            'duration_min' => $this->msec2str((int) $this->GetArrayElem($current, 'duration.min', 0)),
+            'duration_max' => $this->msec2str((int) $this->GetArrayElem($current, 'duration.max', 0)),
+        ];
+
+        $daily = isset($stats['daily']) ? $stats['daily'] : [];
+        foreach (array_reverse($daily) as $day) {
+            $values[] = [
+                'date'         => date('d.m.Y', $day['date']),
+                'cnt'          => (int) $this->GetArrayElem($day, 'cnt', 0),
+                'memory_avg'   => $this->size2str((int) $this->GetArrayElem($day, 'memory.avg', 0)),
+                'memory_min'   => $this->size2str((int) $this->GetArrayElem($day, 'memory.min', 0)),
+                'memory_max'   => $this->size2str((int) $this->GetArrayElem($day, 'memory.max', 0)),
+                'duration_avg' => $this->msec2str((int) $this->GetArrayElem($day, 'duration.avg', 0)),
+                'duration_min' => $this->msec2str((int) $this->GetArrayElem($day, 'duration.min', 0)),
+                'duration_max' => $this->msec2str((int) $this->GetArrayElem($day, 'duration.max', 0)),
+            ];
+        }
+
+        return $values;
+    }
+
     private function CommonRequestAction(string $ident, $params)
     {
         $r = false;
         switch ($ident) {
             case 'UnmaskSecrets':
                 $this->SetUnmaskSecrets((int) $params);
-                $this->UpdateFormField('UnmaskSecrets_status', 'caption', $this->GetUnmaskSecretsStatusText());
+                $this->UpdateUnmaskSecretsFormItems();
                 $r = true;
                 break;
             case 'UpdateFormField':
@@ -2654,41 +2881,18 @@ trait StubsCommonLib
                             $this->UpdateFormField('InstanceInfo', 'caption', $s);
                             // no break
                         case 'InstanceInfo_Resources':
-                            $values = [];
-
-                            @$stats = $this->ReadAttributeString('ModuleStats');
-                            @$stats = json_decode((string) $stats, true);
-                            if ($stats == false) {
-                                $stats = [];
-                            }
-
-                            $current = isset($stats['current']) ? $stats['current'] : [];
-                            $values[] = [
-                                'date'         => $this->Translate('today'),
-                                'cnt'          => (int) $this->GetArrayElem($current, 'cnt', 0),
-                                'memory_avg'   => $this->size2str((int) $this->GetArrayElem($current, 'memory.avg', 0)),
-                                'memory_min'   => $this->size2str((int) $this->GetArrayElem($current, 'memory.min', 0)),
-                                'memory_max'   => $this->size2str((int) $this->GetArrayElem($current, 'memory.max', 0)),
-                                'duration_avg' => $this->msec2str((int) $this->GetArrayElem($current, 'duration.avg', 0)),
-                                'duration_min' => $this->msec2str((int) $this->GetArrayElem($current, 'duration.min', 0)),
-                                'duration_max' => $this->msec2str((int) $this->GetArrayElem($current, 'duration.max', 0)),
-                            ];
-
-                            $daily = isset($stats['daily']) ? $stats['daily'] : [];
-                            foreach (array_reverse($daily) as $day) {
-                                $values[] = [
-                                    'date'         => date('d.m.Y', $day['date']),
-                                    'cnt'          => (int) $this->GetArrayElem($day, 'cnt', 0),
-                                    'memory_avg'   => $this->size2str((int) $this->GetArrayElem($day, 'memory.avg', 0)),
-                                    'memory_min'   => $this->size2str((int) $this->GetArrayElem($day, 'memory.min', 0)),
-                                    'memory_max'   => $this->size2str((int) $this->GetArrayElem($day, 'memory.max', 0)),
-                                    'duration_avg' => $this->msec2str((int) $this->GetArrayElem($day, 'duration.avg', 0)),
-                                    'duration_min' => $this->msec2str((int) $this->GetArrayElem($day, 'duration.min', 0)),
-                                    'duration_max' => $this->msec2str((int) $this->GetArrayElem($day, 'duration.max', 0)),
-                                ];
-                            }
+                            $values = $this->GetResourceUsageValues();
                             $this->UpdateFormField('InstanceInfo_Resources', 'values', json_encode($values));
                             $this->UpdateFormField('InstanceInfo_Resources', 'rowCount', count($values) > 0 ? count($values) : 1);
+                            break;
+                        case 'ModuleInformation':
+                            $s = $this->InstanceInfo($this->InstanceID);
+                            $this->UpdateFormField('ModuleInformation', 'caption', $s);
+                            break;
+                        case 'ResourceUsage':
+                            $values = $this->GetResourceUsageValues();
+                            $this->UpdateFormField('ResourceUsage', 'values', json_encode($values));
+                            $this->UpdateFormField('ResourceUsage', 'rowCount', count($values) > 0 ? count($values) : 1);
                             break;
                         default:
                             $this->SendDebug(__FUNCTION__, 'unsupported area ' . $jparams['area'], 0);
@@ -3379,12 +3583,23 @@ trait StubsCommonLib
             ];
         }
 
+        $items = [];
         if ($title != '') {
-            $formElements[] = [
+            $items[] = [
                 'type'    => 'Label',
                 'caption' => $title,
             ];
         }
+        $items[] = [
+            'type'    => 'Label',
+            'italic'  => true,
+            'caption' => $this->GetModuleVersionText(),
+        ];
+        $formElements[] = [
+            'type'   => 'RowLayout',
+            'halign' => 'between',
+            'items'  => $items,
+        ];
 
         if ($this->GetStatus() == self::$IS_UPDATEUNCOMPLETED) {
             $s = $this->CheckUpdate();

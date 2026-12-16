@@ -48,6 +48,16 @@
 			"Duration": "Dauer",
 			"Show secrets in debug": "Geheimnisse im Debug anzeigen",
 			"Mask secrets again": "wieder ausblenden",
+			"Attention: the debug may contain information that is private and/or secret.":
+				"Achtung: der Debug kann Informationen enthalten, die privat und/oder geheim sind.",
+			"Note: typical secrets are replaced by placeholders in the debug; complete anonymisation cannot be guaranteed.":
+				"Hinweis: im Debug werden typische Geheimnisse durch Platzhalter ersetzt; eine Gewähr für vollständige Anonymisierung kann nicht übernommen werden.",
+			"Module information": "Modul-Informationen",
+
+			"__elements__": "LoggingDebugPanel",
+			"Logging and debug": "Protokollierung und Debug",
+			"Generate message when the gateway is inactive": "Meldung erzeugen wenn der Gateway inaktiv ist",
+			"Collect data of API calls": "Daten von API-Aufrufen sammeln",
 
 			"__actions__": "ReferencesPanel",
 			"Category": "Kategorie",
@@ -108,7 +118,7 @@
 			"minute": "Minute",
 			"second": "Sekunde",
 
-			"Resource usage": "Resourcenverbrauch",
+			"Resource usage": "Ressourcenverbrauch",
 			"Date": "Datum",
 			"today": "heute",
 			"Call count": "Anzahl Aufrufe",
