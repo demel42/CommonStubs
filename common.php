@@ -520,6 +520,14 @@ trait StubsCommonLib
         $this->SendDebug(__FUNCTION__, 'MaintainAction(' . $ident . ', ' . $this->bool2str($mode) . ')', 0);
         $this->MaintainAction($ident, $mode);
 
+        // Darstellung passend zur Aktion (z. B. Aufzählung ↔ Wertanzeige), sofern die Variable per CommonMaintainVariable() gepflegt wird
+        if ($this->UsePresentation()) {
+            $profiles = $this->GetMaintainedVariableProfiles();
+            if (isset($profiles[$ident])) {
+                $this->RefreshVariablePresentation($ident, $profiles[$ident]);
+            }
+        }
+
         return $oldmode != $mode;
     }
 
@@ -1760,7 +1768,31 @@ trait StubsCommonLib
             }
             $r = $this->MaintainVariable($ident, $name, $varType, $profile, $position, $keep);
         }
+
+        // Profil merken: AdjustAction() bestimmt damit die Darstellung neu, wenn sich die Aktion ändert
+        $profiles = $this->GetMaintainedVariableProfiles();
+        $chg = false;
+        if ($keep) {
+            if (isset($profiles[$ident]) == false || $profiles[$ident] != $profile) {
+                $profiles[$ident] = $profile;
+                $chg = true;
+            }
+        } elseif (isset($profiles[$ident])) {
+            unset($profiles[$ident]);
+            $chg = true;
+        }
+        if ($chg) {
+            $this->SetBuffer('MaintainedVariableProfiles', json_encode($profiles));
+        }
+
         return $r;
+    }
+
+    // Profile der per CommonMaintainVariable() gepflegten Variablen (Ident → Profil); Buffer, wird bei jedem ApplyChanges() neu gefüllt
+    private function GetMaintainedVariableProfiles()
+    {
+        $profiles = @json_decode($this->GetBuffer('MaintainedVariableProfiles'), true);
+        return is_array($profiles) ? $profiles : [];
     }
 
     // Darstellung (array), anderes Profil (string) oder null (Profil bleibt) zu einer Variable:
