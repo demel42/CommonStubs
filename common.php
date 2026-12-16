@@ -2014,11 +2014,45 @@ trait StubsCommonLib
             if ($icon != '') {
                 $presentation['ICON'] = $icon;
             }
+            // negative Werte in der Regel in roter Schrift; abschaltbar mit 'negativeColor' => false in der Profildefinition
+            if ($isNumeric && (bool) ($def['negativeColor'] ?? true)) {
+                $digits = $varType == VARIABLETYPE_FLOAT ? (int) ($def['digits'] ?? 0) : 0;
+                $presentation['INTERVALS_ACTIVE'] = true;
+                $presentation['INTERVALS'] = json_encode([$this->NegativeValueInterval($digits)]);
+            }
         }
         if ($suffix != '') {
             $presentation['SUFFIX'] = $suffix;
         }
         return $presentation;
+    }
+
+    // Farbe für negative Werte (Schrift) in Darstellungen
+    private static $NEGATIVE_VALUE_COLOR = 0xE22400;
+
+    // Intervall einer Wertanzeige für negative Werte: rote Schrift, sonst unverändert (Suffix, Nachkommastellen wie die Darstellung)
+    //   beginnt unterhalb der halben letzten Stelle, damit als „-0“ gerundete Werte nicht rot erscheinen
+    private function NegativeValueInterval(int $digits)
+    {
+        return [
+            'IntervalMinValue'   => -1e15,
+            'IntervalMaxValue'   => -0.5 * pow(10, -$digits),
+            'ConstantActive'     => false,
+            'ConstantValue'      => '',
+            'ConversionFactor'   => 1,
+            'PrefixActive'       => false,
+            'PrefixValue'        => '',
+            'SuffixActive'       => false,
+            'SuffixValue'        => '',
+            'DigitsActive'       => false,
+            'DigitsValue'        => 0,
+            'IconActive'         => false,
+            'IconValue'          => '',
+            'ColorActive'        => false,
+            'ColorValue'         => -1,
+            'ContentColorActive' => true,
+            'ContentColorValue'  => self::$NEGATIVE_VALUE_COLOR,
+        ];
     }
 
     // Intervalle (Integer/Float) zu einer Profildefinition mit Assoziationen, siehe VarProfile2Presentation()
