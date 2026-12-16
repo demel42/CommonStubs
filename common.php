@@ -2055,6 +2055,56 @@ trait StubsCommonLib
         ];
     }
 
+    // Wertanzeige mit Abstufung der Einheit (z. B. W/kW/MW/GW, Wh/kWh/MWh/GWh, B/KB/MB/GB)
+    //   $unit: Einheit ohne Vorsatz ('W', 'Wh', 'B')
+    //   $base: Stufe, in der der Wert der Variable vorliegt (Index in $prefixes, z. B. 1 = kW bei ['', 'k', 'M', 'G'])
+    //   $step: Faktor zwischen den Stufen (1000, bei Bytes ggf. 1024)
+    //   $digits: Nachkommastellen je Stufe (fehlende: wie die letzte angegebene)
+    //   $negativeColor: negative Werte in roter Schrift
+    private function ScaledValuePresentation(string $unit, int $base = 0, int $step = 1000, array $prefixes = ['', 'k', 'M', 'G'], array $digits = [0, 2], bool $negativeColor = true)
+    {
+        $n = count($prefixes);
+        $intervals = [];
+        for ($i = 0; $i < $n; $i++) {
+            $factor = pow($step, $i - $base);
+            $lower = $i == 0 ? 0.0 : (float) $factor;
+            $upper = $i == $n - 1 ? 1e15 : $factor * $step - 0.000001;
+            $d = (int) ($digits[min($i, count($digits) - 1)] ?? 0);
+            $ranges = [
+                [$lower, $upper, false],
+                [-$upper, $i == 0 ? -0.000001 : -$lower, $negativeColor],
+            ];
+            foreach ($ranges as $range) {
+                $intervals[] = [
+                    'IntervalMinValue'   => (float) $range[0],
+                    'IntervalMaxValue'   => (float) $range[1],
+                    'ConstantActive'     => false,
+                    'ConstantValue'      => '',
+                    'ConversionFactor'   => $factor,
+                    'PrefixActive'       => false,
+                    'PrefixValue'        => '',
+                    'SuffixActive'       => true,
+                    'SuffixValue'        => ' ' . $prefixes[$i] . $unit,
+                    'DigitsActive'       => true,
+                    'DigitsValue'        => $d,
+                    'IconActive'         => false,
+                    'IconValue'          => '',
+                    'ColorActive'        => false,
+                    'ColorValue'         => -1,
+                    'ContentColorActive' => $range[2],
+                    'ContentColorValue'  => $range[2] ? self::$NEGATIVE_VALUE_COLOR : -1,
+                ];
+            }
+        }
+        return [
+            'PRESENTATION'     => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+            'SUFFIX'           => ' ' . $prefixes[$base] . $unit,
+            'DIGITS'           => (int) ($digits[min($base, count($digits) - 1)] ?? 0),
+            'INTERVALS_ACTIVE' => true,
+            'INTERVALS'        => json_encode($intervals),
+        ];
+    }
+
     // Intervalle (Integer/Float) zu einer Profildefinition mit Assoziationen, siehe VarProfile2Presentation()
     //   Die Felder werden immer vollständig gesetzt (wie in der Konsole): fehlen sie, zeigt der Schieberegler keinen Wert.
     //   $forSlider: ohne Farbfelder (die Konsole legt sie dort nicht an)
