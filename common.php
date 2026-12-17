@@ -2058,7 +2058,9 @@ trait StubsCommonLib
                 $presentation['ICON'] = $icon;
             }
             // negative Werte in der Regel in roter Schrift; abschaltbar mit 'negativeColor' => false in der Profildefinition
-            if ($isNumeric && (bool) ($def['negativeColor'] ?? true)) {
+            //   Voreinstellung aus für Einheiten, deren Werte immer negativ sind (dBm)
+            $negativeColor = (bool) ($def['negativeColor'] ?? (trim($suffix) != 'dBm'));
+            if ($isNumeric && $negativeColor) {
                 $digits = $varType == VARIABLETYPE_FLOAT ? (int) ($def['digits'] ?? 0) : 0;
                 $presentation['INTERVALS_ACTIVE'] = true;
                 $presentation['INTERVALS'] = json_encode([$this->NegativeValueInterval($digits)]);
