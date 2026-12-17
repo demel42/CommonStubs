@@ -2148,6 +2148,60 @@ trait StubsCommonLib
         ];
     }
 
+    // Dauer: Wertanzeige mit Abstufung der Zeiteinheit (s, min, h, d); $unit = Einheit, in der der Wert vorliegt, $maxUnit = größte Einheit
+    private function DurationPresentation(string $unit = 's', string $maxUnit = 'h', string $icon = '')
+    {
+        $units = [
+            's'   => [1, 0],
+            'min' => [60, 0],
+            'h'   => [3600, 1],
+            'd'   => [86400, 1],
+        ];
+        if (isset($units[$unit]) == false || isset($units[$maxUnit]) == false || $units[$maxUnit][0] < $units[$unit][0]) {
+            $this->SendDebug(__FUNCTION__, 'invalid unit "' . $unit . '"/"' . $maxUnit . '"', 0);
+            return null;
+        }
+        $steps = [];
+        foreach ($units as $u => $ud) {
+            if ($ud[0] >= $units[$unit][0] && $ud[0] <= $units[$maxUnit][0]) {
+                $steps[] = [$u, $ud[0] / $units[$unit][0], $ud[1]];
+            }
+        }
+        $intervals = [];
+        $n = count($steps);
+        for ($i = 0; $i < $n; $i++) {
+            $intervals[] = [
+                'IntervalMinValue'   => $i == 0 ? 0.0 : (float) $steps[$i][1],
+                'IntervalMaxValue'   => $i == $n - 1 ? 1e15 : (float) $steps[$i + 1][1] - 0.000001,
+                'ConstantActive'     => false,
+                'ConstantValue'      => '',
+                'ConversionFactor'   => $steps[$i][1],
+                'PrefixActive'       => false,
+                'PrefixValue'        => '',
+                'SuffixActive'       => true,
+                'SuffixValue'        => ' ' . $steps[$i][0],
+                'DigitsActive'       => true,
+                'DigitsValue'        => $steps[$i][2],
+                'IconActive'         => false,
+                'IconValue'          => '',
+                'ColorActive'        => false,
+                'ColorValue'         => -1,
+                'ContentColorActive' => false,
+                'ContentColorValue'  => -1,
+            ];
+        }
+        $presentation = [
+            'PRESENTATION'     => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+            'SUFFIX'           => ' ' . $unit,
+            'INTERVALS_ACTIVE' => true,
+            'INTERVALS'        => json_encode($intervals),
+        ];
+        if ($icon != '') {
+            $presentation['ICON'] = $icon;
+        }
+        return $presentation;
+    }
+
     // Intervalle (Integer/Float) zu einer Profildefinition mit Assoziationen, siehe VarProfile2Presentation()
     //   Die Felder werden immer vollständig gesetzt (wie in der Konsole): fehlen sie, zeigt der Schieberegler keinen Wert.
     //   $forSlider: ohne Farbfelder (die Konsole legt sie dort nicht an)
