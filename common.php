@@ -2150,6 +2150,31 @@ trait StubsCommonLib
         ];
     }
 
+    // Datenrate: Wertanzeige mit Abstufung Bit/s, kBit/s, MBit/s, GBit/s (Faktor 1000, wie bei Netzwerk-Datenraten üblich);
+    //   $unit = Einheit, in der der Wert vorliegt; Nachkommastellen: Bit/s und kBit/s 0, MBit/s 1, GBit/s 2
+    private function DataRatePresentation(string $unit = 'MBit/s', string $icon = '')
+    {
+        $prefixes = ['', 'k', 'M', 'G'];
+        $base = array_search(substr($unit, 0, -5), $prefixes, true);
+        if (substr($unit, -5) != 'Bit/s' || $base === false) {
+            $this->SendDebug(__FUNCTION__, 'invalid unit "' . $unit . '"', 0);
+            return null;
+        }
+        $presentation = $this->ScaledValuePresentation('Bit/s', (int) $base, 1000, $prefixes, [0, 0, 1, 2], false);
+        // eine Datenrate ist nie negativ: nur die Intervalle ab 0
+        $intervals = [];
+        foreach (json_decode($presentation['INTERVALS'], true) as $interval) {
+            if ($interval['IntervalMinValue'] >= 0) {
+                $intervals[] = $interval;
+            }
+        }
+        $presentation['INTERVALS'] = json_encode($intervals);
+        if ($icon != '') {
+            $presentation['ICON'] = $icon;
+        }
+        return $presentation;
+    }
+
     // Dauer: Wertanzeige mit Abstufung der Zeiteinheit (s, min, h, d); $unit = Einheit, in der der Wert vorliegt, $maxUnit = größte Einheit
     private function DurationPresentation(string $unit = 's', string $maxUnit = 'h', string $icon = '')
     {
