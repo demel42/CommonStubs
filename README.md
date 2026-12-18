@@ -31,7 +31,7 @@ Alle Funktionen sind `private` (Ausnahmen: `SetValue()`, `GetValue()`, `GetValue
 `bool HasPresentationProperty()` – Instanz hat die Eigenschaft `use_presentation`<br>
 <br>
 Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eigenschaft `use_presentation`):<br>
-`void RegisterPresentationProperty()` – Eigenschaft `use_presentation` registrieren (in `Create()`); Default `true` bei einer neu angelegten Instanz ab Symcon 9.0 (`IsNewInstance()`), sonst `false` – bestehende Instanzen bleiben nach einem Update bei den Variablenprofilen<br>
+`void RegisterPresentationProperty()` – Eigenschaft `use_presentation` registrieren (in `Create()`); Default `true` ab Symcon 9.0, sonst `false`; bestehende Instanzen bleiben nach einem Update über `MigratePresentationProperty()` im `Migrate()` des Moduls bei den Variablenprofilen (jedes Modul mit dieser Eigenschaft braucht daher ein `Migrate()`)<br>
 `bool MigratePresentationProperty(array &$data)` – im `Migrate()` des Moduls: fehlt `use_presentation` in der gespeicherten Konfiguration (bestehende Instanz nach dem Update), wird es auf `false` gesetzt (Variablenprofile wie bisher); `true`, wenn `$data` geändert wurde. Neue Instanzen sind nicht betroffen (`Migrate()` läuft beim Anlegen nicht)<br>
 `bool PresentationSupported()` – `true` ab Symcon 9.0<br>
 `bool UsePresentation()` – Darstellungen verwenden (unterstützt und Eigenschaft gesetzt)<br>
@@ -117,7 +117,6 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 `array GetSystemLocation()` – Standort aus der Location-Instanz (`['latitude' => …, 'longitude' => …]`, sonst 0/0)<br>
 `array GetConfiguratorLocation(int $catID)` – Pfad der Kategorie als Liste von Namen (für `location` in Konfiguratoren)<br>
 `int GetConnectionID()` – ID der übergeordneten Instanz<br>
-`bool IsNewInstance()` – `true`, solange die Instanz neu angelegt wird (Konfiguration noch nie übernommen, `InstanceChanged` = 0), z. B. in `Create()`; bei Neustart oder Neuladen des Moduls `false`; laut Symcon nicht verlässlich (bleibt 0, solange die Konfiguration nie geschrieben wurde) – für die Darstellungen zusätzlich `MigratePresentationProperty()`<br>
 `array|false MigrateDecode(string $JSONData)`, `string MigrateEncode(array $data)` – für `Migrate()`: Persistenz der Instanz (`attributes`, `configuration`) als Array bzw. wieder als JSON (beide Teile immer als Objekt, sonst lehnt Symcon die Migration ab)<br>
 Muster:
 ```php
