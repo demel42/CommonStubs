@@ -1720,11 +1720,48 @@ trait StubsCommonLib
     private static $PRESENTATION_MIN_VERSION = '9.0';
 
     // Default: bei einer neu angelegten Instanz (ab Symcon 9.0) Darstellungen, sonst (bestehende Instanz, die die
-    // Eigenschaft erst mit einem Update bekommt) Variablenprofile wie bisher
+    // Eigenschaft erst mit einem Update bekommt) Variablenprofile wie bisher.
+    // Verlässlich wird die Unterscheidung erst mit MigratePresentationProperty() im Migrate() des Moduls (laut Symcon
+    // ist InstanceChanged == 0 kein sicheres Zeichen für eine neue Instanz)
     private function RegisterPresentationProperty()
     {
         $dflt = $this->PresentationSupported() && $this->IsNewInstance();
         $this->RegisterPropertyBoolean('use_presentation', $dflt);
+    }
+
+    // Migrate(): Persistenz der Instanz ({"attributes":{...},"configuration":{...}}) als Array, false bei Fehler
+    private function MigrateDecode(string $JSONData)
+    {
+        $data = @json_decode($JSONData, true);
+        if (is_array($data) == false) {
+            return false;
+        }
+        $data['attributes'] = (array) ($data['attributes'] ?? []);
+        $data['configuration'] = (array) ($data['configuration'] ?? []);
+        return $data;
+    }
+
+    // Migrate(): Array wieder als JSON; 'attributes'/'configuration' immer als Objekt (ein leeres Array würde als []
+    //   kodiert, Symcon lehnt die Migration dann ab: "Attribute fehlen")
+    private function MigrateEncode(array $data)
+    {
+        $data['attributes'] = (object) ($data['attributes'] ?? []);
+        $data['configuration'] = (object) ($data['configuration'] ?? []);
+        return json_encode($data);
+    }
+
+    // Migrate(): bestehende Instanz, in deren gespeicherter Konfiguration 'use_presentation' fehlt (Update auf eine
+    //   Version mit Darstellungen), behält die Variablenprofile. Migrate() wird beim Anlegen einer Instanz nicht
+    //   aufgerufen, eine neue Instanz bekommt also den Default aus RegisterPresentationProperty().
+    //   Liefert true, wenn $data geändert wurde.
+    private function MigratePresentationProperty(array &$data)
+    {
+        if (isset($data['configuration']['use_presentation'])) {
+            return false;
+        }
+        $data['configuration']['use_presentation'] = false;
+        $this->SendDebug(__FUNCTION__, 'existing instance without "use_presentation" => false', 0);
+        return true;
     }
 
     private function PresentationSupported()
