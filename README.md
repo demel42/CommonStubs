@@ -12,11 +12,12 @@ Alle Funktionen sind `private` (Ausnahmen: `SetValue()`, `GetValue()`, `GetValue
 - `Create()` registriert die Attribute `UpdateInfo` (Update-Prüfung) und `ModuleStats` (Ressourcen-Statistik), jeweils mit `json_encode([])`, bei Bedarf `DataCache`.
 - Das Modul implementiert `GetFormElements()`, `GetFormActions()` und `GetFormStatus()` (letzteres i. d. R. in `libs/local.php` auf Basis von `GetCommonFormStatus()`); daraus baut `GetConfigurationForm()` das Formular.
 - `RequestAction()` beginnt mit `if ($this->CommonRequestAction($ident, $value)) { return; }`.
+- Basisklasse: `IPSModule` oder `IPSModuleStrict` (ab Symcon 8.1, Mindestversion für unsere Module 8.2). Die überschriebenen Funktionen (`SetValue()`, `GetValue()`, `Translate()`, `GetConfigurationForm()`) haben Rückgabetypen, aber Parameter ohne Typangabe – so passen sie zu beiden Basisklassen. Hooks und OAuth laufen über `CommonRegisterHook()`/`CommonRegisterOAuth()` usw., die je nach Basisklasse native Funktionen oder die WebHook/WebOAuth Control nutzen. `ProcessHookData()`/`ProcessOAuthData()` im Modul bei `IPSModule` ohne, bei `IPSModuleStrict` mit `: void`.
 - Übersetzungen: `translation.json` aus `libs/CommonStubs/`, `libs/` und dem Modulverzeichnis werden in dieser Reihenfolge überlagert.
 
 ## Statusvariablen und Variablenprofile
 
-`void SetValue(string $ident, mixed $value)` – setzt den Wert einer Statusvariable; fehlt die Variable oder passt der Wert nicht, nur ein Hinweis im Debug<br>
+`bool SetValue(string $ident, mixed $value)` – setzt den Wert einer Statusvariable; fehlt die Variable oder passt der Wert nicht, nur ein Hinweis im Debug und `false`<br>
 `void SaveValue(string $ident, mixed $value, bool &$isChanged)` – wie `SetValue()`, setzt `$isChanged` auf `true`, wenn sich der Wert geändert hat<br>
 `mixed GetValue(string $ident)` – Wert einer Statusvariable (`false`, wenn sie fehlt)<br>
 `mixed GetValueFormatted(string $ident)` – formatierter Wert einer Statusvariable (`false`, wenn sie fehlt)<br>
@@ -36,7 +37,8 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 `bool PresentationSupported()` – `true` ab Symcon 9.0<br>
 `bool UsePresentation()` – Darstellungen verwenden (unterstützt und Eigenschaft gesetzt)<br>
 `array GetPresentationFormItem()` – CheckBox „Darstellungen statt Variablenprofilen verwenden“ (unter Symcon 9.0 nicht sichtbar)<br>
-`bool CommonMaintainVariable(string $ident, string $name, int $varType, string $profile, int $position, bool $keep, bool $withAction = false)` – wie `MaintainVariable()`; `$withAction`: die Variable hat (ggf.) eine Aktion. Bei `UsePresentation()` liefert die optionale Funktion des Moduls `ModuleMaintainVariable(string $ident, string $profile, bool $withAction)` die Darstellung (`array`), ein anderes Profil (`string`) oder `null`; bei `null` greift die Zuordnung der Standardprofile (`StandardProfile2Presentation()`), sonst bleibt es beim Profil (in der Darstellung „Legacy-Profil“). Lehnt Symcon die Darstellung ab: Warnung im Log, Variable erhält das Profil; fehlt es (bei Darstellungen legt das Modul keine Profile an), wird es per `InstallVarProfiles(false)` bzw. `InstallInstanceVarProfiles()` des Moduls (falls vorhanden) nachgelegt, sonst ohne Profil. Das Profil wird je Ident gemerkt (Buffer `MaintainedVariableProfiles`, s. `AdjustAction()`)<br>
+`bool MaintainVariableChecked(string $ident, string $name, int $varType, mixed $presentation, int $position, bool $keep, ?string &$errmsg = null)` – `MaintainVariable()` mit einheitlichem Ergebnis für beide Basisklassen: `true` bei Erfolg, `false` bei Fehler (erkannt an der Warnung, Text in `$errmsg`); `IPSModuleStrict` liefert selbst nur, ob die Variable neu angelegt wurde<br>
+`bool CommonMaintainVariable(string $ident, string $name, int $varType, string $profile, int $position, bool $keep, bool $withAction = false)` – wie `MaintainVariable()`, Ergebnis wie `MaintainVariableChecked()`; `$withAction`: die Variable hat (ggf.) eine Aktion. Bei `UsePresentation()` liefert die optionale Funktion des Moduls `ModuleMaintainVariable(string $ident, string $profile, bool $withAction)` die Darstellung (`array`), ein anderes Profil (`string`) oder `null`; bei `null` greift die Zuordnung der Standardprofile (`StandardProfile2Presentation()`), sonst bleibt es beim Profil (in der Darstellung „Legacy-Profil“). Lehnt Symcon die Darstellung ab: Warnung im Log, Variable erhält das Profil; fehlt es (bei Darstellungen legt das Modul keine Profile an), wird es per `InstallVarProfiles(false)` bzw. `InstallInstanceVarProfiles()` des Moduls (falls vorhanden) nachgelegt, sonst ohne Profil. Das Profil wird je Ident gemerkt (Buffer `MaintainedVariableProfiles`, s. `AdjustAction()`)<br>
 `array GetMaintainedVariableProfiles()` – die gemerkten Profile (Ident → Profil)<br>
 `array|string|null Profile2Presentation(string $ident, string $profile, int $varType, bool $withAction)` – die Darstellung wie in `CommonMaintainVariable()`: zuerst `ModuleMaintainVariable()` des Moduls, dann `StandardProfile2Presentation()`<br>
 `array|null StandardProfile2Presentation(string $profile, int $varType, bool $withAction)` – Darstellung zu einem Standardprofil, sonst `null` (Profil bleibt); eine abweichende Darstellung für einzelne Variablen liefert das Modul in `ModuleMaintainVariable()`:<br>
@@ -74,15 +76,16 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 
 ## WebHook und OAuth
 
-`bool HookIsUsed(string $ident)` – `true`, wenn der Hook `$ident` (z. B. `/hook/xyz`) von einer anderen Instanz belegt ist<br>
-`void RegisterHook(string $ident)` – Hook für diese Instanz registrieren (übernimmt einen fremden Eintrag)<br>
-`void UnregisterHook(string $ident)` – Hook dieser Instanz entfernen<br>
-`void CleanupHook()` – alle Hooks dieser Instanz entfernen (in `Destroy()`, nur beim endgültigen Löschen)<br>
+`bool HookIsUsed(string $ident)` – `true`, wenn der Hook `$ident` (z. B. `/hook/xyz`) in der WebHook Control von einer anderen Instanz belegt ist (native Hooks von `IPSModuleStrict`-Instanzen sind dort nicht sichtbar)<br>
+`bool CommonRegisterHook(string $ident)` – Hook für diese Instanz registrieren; bei `IPSModuleStrict` nativ (flüchtig, `/hook/` wird abgeschnitten) nach Entfernen eines alten Eintrags dieser Instanz in der WebHook Control, sonst Eintrag in der WebHook Control (übernimmt einen fremden Eintrag)<br>
+`bool CommonUnregisterHook(string $ident)` – Hook dieser Instanz entfernen (nativ und in der WebHook Control)<br>
+`void CommonCleanupHook()` – alle Einträge dieser Instanz in der WebHook Control entfernen (in `Destroy()`, nur beim endgültigen Löschen; native Hooks entfernt Symcon selbst)<br>
 <br>
 `bool OAuthIsUsed(string $ident)` – `true`, wenn die OAuth-ClientID von einer anderen Instanz belegt ist<br>
-`void RegisterOAuth(string $ident)` – OAuth-ClientID (Symcon-OAuth) für diese Instanz registrieren<br>
-`void UnregisterOAuth(string $ident)` – OAuth-ClientID dieser Instanz entfernen<br>
-`void CleanupOAuth()` – alle OAuth-ClientIDs dieser Instanz entfernen (in `Destroy()`, nur beim endgültigen Löschen)<br>
+`bool CommonRegisterOAuth(string $ident)` – OAuth-ClientID (Symcon-OAuth) für diese Instanz registrieren; bei `IPSModuleStrict` nativ (flüchtig) nach Entfernen eines alten Eintrags dieser Instanz in der WebOAuth Control<br>
+`bool CommonUnregisterOAuth(string $ident)` – OAuth-ClientID dieser Instanz entfernen (nativ und in der WebOAuth Control)<br>
+`void CommonCleanupOAuth()` – alle Einträge dieser Instanz in der WebOAuth Control entfernen (in `Destroy()`, nur beim endgültigen Löschen; native Handler entfernt Symcon selbst)<br>
+`bool IsStrictModule()` – `true`, wenn die Instanz auf `IPSModuleStrict` aufbaut<br>
 `string GetOAuthState(int $lifetime = 3600)` – `state` für den Login-Link eines eigenen OAuth-Callbacks; ein noch gültiger, unbenutzter `state` wird wiederverwendet<br>
 `bool CheckOAuthState(string $state, int $lifetime = 3600)` – `state` des Callbacks prüfen (vor dem Abruf des Tokens; verbraucht ihn nicht)<br>
 `void ClearOAuthState()` – `state` nach erfolgreichem Abruf des Tokens verbrauchen<br>
