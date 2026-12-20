@@ -597,6 +597,83 @@ trait StubsCommonLib
         $this->SetBuffer('OAuthState', '');
     }
 
+    // Datenfluss (SendDataToParent/ForwardData, SendDataToChildren/ReceiveData) bei IPSModuleStrict:
+    //   die Felder "Buffer" und "Payload" sowie der Rückgabewert von ForwardData() sind immer HEX-kodiert –
+    //   Symcon-I/Os (Socket, UDP, MQTT …) erwarten das, eigene Module halten sich der Einheitlichkeit halber daran.
+    //   Bei IPSModule bleibt alles unverändert (Kodierung wie bisher im Modul).
+    private static $DataFlowHexFields = ['Buffer', 'Payload'];
+
+    private function IsHexString(string $s)
+    {
+        return preg_match('/^(?:[0-9A-Fa-f]{2})*$/', $s) === 1;
+    }
+
+    // Datenpaket (Array) für SendDataToParent()/SendDataToChildren() kodieren
+    private function DataFlowEncode(array $data)
+    {
+        if ($this->IsStrictModule()) {
+            foreach (self::$DataFlowHexFields as $fld) {
+                if (isset($data[$fld]) && is_string($data[$fld])) {
+                    $data[$fld] = bin2hex($data[$fld]);
+                }
+            }
+        }
+        return (string) json_encode($data);
+    }
+
+    // empfangenes Datenpaket (ReceiveData()/ForwardData()) dekodieren; false bei ungültigem JSON oder HEX
+    private function DataFlowDecode(string $data)
+    {
+        $jdata = @json_decode($data, true);
+        if (is_array($jdata) == false) {
+            $this->SendDebug(__FUNCTION__, 'invalid json, data=' . $data, 0);
+            return false;
+        }
+        if ($this->IsStrictModule()) {
+            foreach (self::$DataFlowHexFields as $fld) {
+                if (isset($jdata[$fld]) && is_string($jdata[$fld])) {
+                    if ($this->IsHexString($jdata[$fld]) == false) {
+                        $this->SendDebug(__FUNCTION__, 'field "' . $fld . '" is not hex-encoded, data=' . $data, 0);
+                        return false;
+                    }
+                    $jdata[$fld] = (string) hex2bin($jdata[$fld]);
+                }
+            }
+        }
+        return $jdata;
+    }
+
+    // Rückgabewert von ForwardData() kodieren
+    private function DataFlowEncodeResult(string $result)
+    {
+        return $this->IsStrictModule() ? bin2hex($result) : $result;
+    }
+
+    // Rückgabewert von SendDataToParent() dekodieren; false bleibt false (Fehler beim Senden), ebenso ungültiges HEX
+    private function DataFlowDecodeResult($result)
+    {
+        if ($result === false || is_string($result) == false || $this->IsStrictModule() == false) {
+            return $result;
+        }
+        if ($this->IsHexString($result) == false) {
+            $this->SendDebug(__FUNCTION__, 'result is not hex-encoded, result=' . $result, 0);
+            return false;
+        }
+        return (string) hex2bin($result);
+    }
+
+    // Datenpaket an den Parent senden; liefert den dekodierten Rückgabewert von ForwardData() bzw. false
+    private function CommonSendDataToParent(array $data)
+    {
+        return $this->DataFlowDecodeResult(parent::SendDataToParent($this->DataFlowEncode($data)));
+    }
+
+    // Datenpaket an die Kinder senden
+    private function CommonSendDataToChildren(array $data)
+    {
+        return parent::SendDataToChildren($this->DataFlowEncode($data));
+    }
+
     private function AdjustAction(string $ident, bool $mode)
     {
         @$varID = $this->GetIDForIdent($ident);

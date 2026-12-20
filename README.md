@@ -98,6 +98,17 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 `string GetUserDir(bool $absolute_path)` – Verzeichnis `user/` (bis IPS 7: `webfront/user/`)<br>
 `string GetSkinsDir(bool $absolute_path)` – Verzeichnis `skins/` (bis IPS 7: `webfront/skins/`)<br>
 
+## Datenfluss
+
+Bei `IPSModuleStrict` sind die Felder `Buffer` und `Payload` eines Datenpakets sowie der Rückgabewert von `ForwardData()` immer HEX-kodiert – auch zwischen eigenen Modulen (IO ↔ Splitter ↔ Gerät). Symcon-I/Os (Server/Client Socket, UDP, Serial, MQTT …) erwarten das ohnehin; durchgängig angewandt kann die Kodierung nicht vergessen werden. Bei `IPSModule` arbeiten die Funktionen ohne Kodierung (wie bisher).
+
+`string|false CommonSendDataToParent(array $data)` – Datenpaket kodieren, an den Parent senden und den dekodierten Rückgabewert von `ForwardData()` liefern (`false` bei Fehler)<br>
+`CommonSendDataToChildren(array $data)` – Datenpaket kodieren und an die Kinder senden<br>
+`array|false DataFlowDecode(string $data)` – empfangenes Datenpaket in `ReceiveData()`/`ForwardData()` lesen und dekodieren; `false` bei ungültigem JSON oder HEX<br>
+`string DataFlowEncodeResult(string $result)` – Rückgabewert von `ForwardData()` kodieren (`return $this->DataFlowEncodeResult($ret);`)<br>
+`string DataFlowEncode(array $data)` / `string|false DataFlowDecodeResult(string|false $result)` – die Kodierung einzeln (für eigene Aufrufe von `SendDataTo*()`)<br>
+<br>
+
 ## Hilfsfunktionen
 
 `mixed GetArrayElem(mixed $data, string $var, mixed $dflt, ?bool &$fnd = null)` – Element über einen Punkt-Pfad (z. B. `'body.homes'`), sonst `$dflt`; `$data` darf auch kein Array sein; `$fnd` zeigt, ob es gefunden wurde<br>
