@@ -605,7 +605,16 @@ trait StubsCommonLib
 
     private function IsHexString(string $s)
     {
-        return preg_match('/^(?:[0-9A-Fa-f]{2})*$/', $s) === 1;
+        // kein regulärer Ausdruck: bei großen Datenpaketen bricht PCRE ab (JIT stack limit)
+        $len = strlen($s);
+        return $len % 2 == 0 && strspn($s, '0123456789abcdefABCDEF') == $len;
+    }
+
+    // Anfang eines Datenpakets für Debug-Ausgaben (kann groß sein und persönliche Daten enthalten)
+    private function DataFlowDebugExcerpt(string $s, int $max = 256)
+    {
+        $len = strlen($s);
+        return $len > $max ? substr($s, 0, $max) . '... (' . $len . ' bytes)' : $s;
     }
 
     // Datenpaket (Array) für SendDataToParent()/SendDataToChildren() kodieren
@@ -626,14 +635,14 @@ trait StubsCommonLib
     {
         $jdata = @json_decode($data, true);
         if (is_array($jdata) == false) {
-            $this->SendDebug(__FUNCTION__, 'invalid json, data=' . $data, 0);
+            $this->SendDebug(__FUNCTION__, 'invalid json, data=' . $this->DataFlowDebugExcerpt($data), 0);
             return false;
         }
         if ($this->IsStrictModule()) {
             foreach (self::$DataFlowHexFields as $fld) {
                 if (isset($jdata[$fld]) && is_string($jdata[$fld])) {
                     if ($this->IsHexString($jdata[$fld]) == false) {
-                        $this->SendDebug(__FUNCTION__, 'field "' . $fld . '" is not hex-encoded, data=' . $data, 0);
+                        $this->SendDebug(__FUNCTION__, 'field "' . $fld . '" is not hex-encoded, data=' . $this->DataFlowDebugExcerpt($data), 0);
                         return false;
                     }
                     $jdata[$fld] = (string) hex2bin($jdata[$fld]);
@@ -656,7 +665,7 @@ trait StubsCommonLib
             return $result;
         }
         if ($this->IsHexString($result) == false) {
-            $this->SendDebug(__FUNCTION__, 'result is not hex-encoded, result=' . $result, 0);
+            $this->SendDebug(__FUNCTION__, 'result is not hex-encoded, result=' . $this->DataFlowDebugExcerpt($result), 0);
             return false;
         }
         return (string) hex2bin($result);

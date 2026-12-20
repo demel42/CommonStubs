@@ -104,7 +104,7 @@ Bei `IPSModuleStrict` sind die Felder `Buffer` und `Payload` eines Datenpakets s
 
 `string|false CommonSendDataToParent(array $data)` – Datenpaket kodieren, an den Parent senden und den dekodierten Rückgabewert von `ForwardData()` liefern (`false` bei Fehler)<br>
 `CommonSendDataToChildren(array $data)` – Datenpaket kodieren und an die Kinder senden<br>
-`array|false DataFlowDecode(string $data)` – empfangenes Datenpaket in `ReceiveData()`/`ForwardData()` lesen und dekodieren; `false` bei ungültigem JSON oder HEX<br>
+`array|false DataFlowDecode(string $data)` – empfangenes Datenpaket in `ReceiveData()`/`ForwardData()` lesen und dekodieren; `false` bei ungültigem JSON oder HEX (der Aufrufer bricht dann ab); im Debug erscheinen nur die ersten 256 Zeichen des Pakets<br>
 `string DataFlowEncodeResult(string $result)` – Rückgabewert von `ForwardData()` kodieren (`return $this->DataFlowEncodeResult($ret);`)<br>
 `string DataFlowEncode(array $data)` / `string|false DataFlowDecodeResult(string|false $result)` – die Kodierung einzeln (für eigene Aufrufe von `SendDataTo*()`)<br>
 <br>
