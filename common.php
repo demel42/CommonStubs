@@ -1678,6 +1678,65 @@ trait StubsCommonLib
 
     // Formular-Elemente: Panel „Protokollierung und Debug“ – Properties 'log_no_parent' und 'collectApiCallStats'
     // (soweit vorhanden) sowie optional die Schalter zu MaskSecrets(); liefert [] oder [ <Panel> ]
+    // Formular: verdecktes Feld (PasswordTextBox) mit Schaltfläche „einblenden“/„ausblenden“ – eingeblendet wird an derselben Stelle
+    //   ein Textfeld <name>_plain mit demselben Inhalt; bei jeder Eingabe wird das jeweils andere Feld nachgezogen (auch ungespeichert),
+    //   gespeichert wird nur die Property <name>. $item: weitere Parameter für beide Felder (z. B. width)
+    //   (Ersatz, bis Symcon so etwas selbst anbietet – dann nur hier umstellen)
+    private function GetSecretFormItem(string $name, string $caption, array $item = [])
+    {
+        // beim Aufbau des Formulars ist der Inhalt verdeckt
+        $this->SetBuffer('SecretFormItem_' . $name, '');
+
+        $sync = 'IPS_RequestAction($id, "SecretFormItem", json_encode(["action" => "sync", "field" => "%s", "value" => $%s]));';
+        $hidden = array_merge($item, [
+            'type'     => 'PasswordTextBox',
+            'name'     => $name,
+            'caption'  => $caption,
+            'onChange' => sprintf($sync, $name . '_plain', $name),
+        ]);
+        $plain = array_merge($item, [
+            'type'     => 'ValidationTextBox',
+            'name'     => $name . '_plain',
+            'caption'  => $caption,
+            'value'    => $this->ReadPropertyString($name),
+            'visible'  => false,
+            'onChange' => sprintf($sync, $name, $name . '_plain'),
+        ]);
+        $toggle = [
+            'type'    => 'Button',
+            'name'    => $name . '_toggle',
+            'caption' => 'Show',
+            'onClick' => 'IPS_RequestAction($id, "SecretFormItem", json_encode(["action" => "toggle", "name" => "' . $name . '"]));',
+        ];
+        return [
+            'type'  => 'RowLayout',
+            'items' => [$hidden, $plain, $toggle],
+        ];
+    }
+
+    private function SecretFormItemAction(string $params)
+    {
+        $jparams = @json_decode($params, true);
+        if (is_array($jparams) == false) {
+            return;
+        }
+        switch ($jparams['action'] ?? '') {
+            case 'toggle':
+                $name = (string) ($jparams['name'] ?? '');
+                $visible = $this->GetBuffer('SecretFormItem_' . $name) != '1';
+                $this->SetBuffer('SecretFormItem_' . $name, $visible ? '1' : '');
+                $this->UpdateFormField($name, 'visible', $visible == false);
+                $this->UpdateFormField($name . '_plain', 'visible', $visible);
+                $this->UpdateFormField($name . '_toggle', 'caption', $this->Translate($visible ? 'Hide' : 'Show'));
+                break;
+            case 'sync':
+                $this->UpdateFormField((string) ($jparams['field'] ?? ''), 'value', (string) ($jparams['value'] ?? ''));
+                break;
+            default:
+                break;
+        }
+    }
+
     private function GetLoggingDebugFormElements(bool $withUnmaskSecrets = false)
     {
         $items = [];
@@ -3256,6 +3315,10 @@ trait StubsCommonLib
             case 'UnmaskSecrets':
                 $this->SetUnmaskSecrets((int) $params);
                 $this->UpdateUnmaskSecretsFormItems();
+                $r = true;
+                break;
+            case 'SecretFormItem':
+                $this->SecretFormItemAction((string) $params);
                 $r = true;
                 break;
             case 'UpdateFormField':

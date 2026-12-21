@@ -4,6 +4,10 @@
 			"__function__": "CheckPrerequisites",
 			"The following system prerequisites are missing": "Folgende Systemvoraussetzungen fehlen",
 
+			"__function__": "GetSecretFormItem",
+			"Show": "einblenden",
+			"Hide": "ausblenden",
+
 			"__function__": "CheckConfiguration",
 			"The following points of the configuration are incorrect": "Die folgenden Punkte der Konfiguration sind fehlerhaft",
 

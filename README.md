@@ -200,6 +200,7 @@ dazu bei Bedarf in module.php: `string|false CompleteModuleUpdate(array $oldInfo
 `array GetModuleActivityFormAction()` – Panel „Modul-Aktivitäten“, als letzte Aktion<br>
 `array GetRefreshDataCacheFormAction()` – Hinweis und Schaltfläche „Cache aktualisieren“ (für Konfiguratoren)<br>
 `array GetApiCallStatsFormItem()` – Schaltflächen „API-Aufrufstatistik anzeigen/löschen“<br>
+`array GetSecretFormItem(string $name, string $caption, array $item = [])` – verdecktes Feld für die String-Property `$name` (`PasswordTextBox`) mit Schaltfläche „einblenden“/„ausblenden“: eingeblendet wird an derselben Stelle ein Textfeld `<name>_plain` mit demselben Inhalt; Eingaben werden zwischen beiden Feldern nachgezogen (auch ungespeichert), gespeichert wird nur `$name`; `$item` ergänzt beide Felder (z. B. `width`); Aktionen über `CommonRequestAction()` (Ident `SecretFormItem`)<br>
 <br>
 `array GetModuleInfo(int $instID)` – Angaben zu Modul und Bibliothek (Version, Build, Datum, Quelle Store/Git)<br>
 `string InstanceInfo(int $instID)` – Angaben zu Modul, Bibliothek, Quelle und System (Symcon-Version, Plattform, PHP) als Text (für den Dialog „Modul-Informationen“); schreibt dazu zwei kompakte Zeilen `ModuleInformation` ins Debug<br>
