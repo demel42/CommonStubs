@@ -1128,6 +1128,9 @@ trait StubsCommonLib
 
     private $translationCache = '';
 
+    // GetLoggingDebugFormElements() hat die Schaltflächen „Modul-Informationen“/„Ressourcenverbrauch“ schon geliefert
+    private $informationFormItemDone = false;
+
     private function GetTranslations()
     {
         $translations = $this->translationCache;
@@ -1772,9 +1775,14 @@ trait StubsCommonLib
             }
         }
 
-        if ($items == []) {
-            return [];
+        // Modul-Informationen und Ressourcenverbrauch (zur Fehlersuche); im Elemente-Bereich auch bei ungespeicherten Änderungen nutzbar
+        if ($items != []) {
+            $items[] = [
+                'type'    => 'Label',
+            ];
         }
+        $items[] = $this->GetInformationFormItem();
+        $this->informationFormItemDone = true;
 
         return [
             [
@@ -1790,6 +1798,14 @@ trait StubsCommonLib
     // jeweils als Dialog; beim Öffnen werden die Informationen auch im Debug ausgegeben
     private function GetInformationFormItem()
     {
+        // schon im Panel „Protokollierung und Debug“: nicht ein zweites Mal (gleiche Feldnamen); Modul ruft das hier im Experten-Bereich noch auf
+        if ($this->informationFormItemDone) {
+            return [
+                'type'    => 'Label',
+                'visible' => false,
+            ];
+        }
+
         $item = [
             'type'  => 'RowLayout',
             'items' => [
