@@ -51,7 +51,7 @@
 			"Secrets are shown unmasked in debug until {$until}": "Geheimnisse werden im Debug bis {$until} unmaskiert angezeigt",
 			"Duration": "Dauer",
 			"Show secrets in debug": "Geheimnisse im Debug anzeigen",
-			"Mask secrets again": "wieder ausblenden",
+			"Mask secrets again": "Geheimnisse wieder ausblenden",
 			"Attention: the debug may contain information that is private and/or secret.":
 				"Achtung: der Debug kann Informationen enthalten, die privat und/oder geheim sind.",
 			"Note: typical secrets are replaced by placeholders in the debug; complete anonymisation cannot be guaranteed.":
