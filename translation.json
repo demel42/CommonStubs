@@ -1,25 +1,25 @@
 {
 	"translations": {
 		"de": {
-			"__function__": "CheckPrerequisites",
+			"__function: CheckPrerequisites__": "",
 			"The following system prerequisites are missing": "Folgende Systemvoraussetzungen fehlen",
 
-			"__function__": "HookOwnerHint",
+			"__function: HookOwnerHint__": "",
 			"Webhook {$hook} is not registered": "Der WebHook {$hook} ist nicht registriert",
 			"Webhook {$hook} is assigned to {$object}, not to this instance": "Der WebHook {$hook} ist {$object} zugeordnet, nicht dieser Instanz",
 
-			"__function__": "GetSecretFormItem",
+			"__function: GetSecretFormItem__": "",
 			"Show": "einblenden",
 			"Hide": "ausblenden",
 
-			"__function__": "CheckConfiguration",
+			"__function: CheckConfiguration__": "",
 			"The following points of the configuration are incorrect": "Die folgenden Punkte der Konfiguration sind fehlerhaft",
 
-			"__function__": "CheckUpdate",
+			"__function: CheckUpdate__": "",
 			"Still something to do to complete the update": "Es ist noch etwas zu tun, um das Update abzuschließen",
 			"old version": "alte Version",
 			"new version": "neue Version",
-			"unknwon": "unbekannt",
+			"unknown": "unbekannt",
 			"The use of possible affected status variables can be checked in the expansion panel \"References\"":
 				"Die Verwendung möglicherweise betroffener Statusvariablen kann im Erweiterungspanel \"Referenzen\" überprüft werden",
 			"Press button 'Complete update' to carry out the required work":
@@ -28,14 +28,14 @@
 			"Unable to complete the update": "Das Update kann nicht abgeschlossen werden",
 			"please contact the author": "Bitte kontaktieren Sie den Autor",
 
-			"__function__": "GetConnectStatusText",
+			"__function: GetConnectStatusText__": "",
 			"Status: Symcon Connect is OK!": "Status: Symcon Connect ist OK!",
 			"Error: Symcon Connect is not active!": "Fehler: Symcon Connect ist nicht aktiv!",
 
-			"__function__": "HasActiveParent",
+			"__function: HasActiveParent__": "",
 			"Instance has no active parent instance": "Instanz hat keine aktive übergeordnete Instanz",
 
-			"__actions__": "ExpertPanel",
+			"__actions: ExpertPanel__": "",
 			"Expert area": "Experten-Bereich",
 			"Re-install variable-profiles": "Variablenprofile erneut einrichten",
 			"Delete unused variable-profiles": "Nicht mehr benutzte Variablenprofile löschen",
@@ -46,10 +46,10 @@
 			"error": "Fehler",
 			"Use presentations instead of variable profiles": "Darstellungen statt Variablenprofilen verwenden",
 
-			"__actions__": "TestPanel",
+			"__actions: TestPanel__": "",
 			"Test area": "Test-Bereich",
 
-			"__actions__": "InformationPanel",
+			"__actions: InformationPanel__": "",
 			"Information": "Information",
 			"Secrets are masked in debug": "Geheimnisse (Token, Passwörter usw.) werden im Debug ausgeblendet",
 			"Secrets are shown unmasked in debug until {$until}": "Geheimnisse werden im Debug bis {$until} unmaskiert angezeigt",
@@ -62,12 +62,12 @@
 				"Hinweis: im Debug werden typische Geheimnisse durch Platzhalter ersetzt; eine Gewähr für vollständige Anonymisierung kann nicht übernommen werden.",
 			"Module information": "Modul-Informationen",
 
-			"__elements__": "LoggingDebugPanel",
+			"__elements: LoggingDebugPanel__": "",
 			"Logging and debug": "Protokollierung und Debug",
 			"Generate message when the gateway is inactive": "Meldung erzeugen wenn der Gateway inaktiv ist",
 			"Collect data of API calls": "Daten von API-Aufrufen sammeln",
 
-			"__actions__": "ReferencesPanel",
+			"__actions: ReferencesPanel__": "",
 			"Category": "Kategorie",
 			"Instance": "Instanz",
 			"Variable": "Variable",
@@ -99,13 +99,12 @@
 			"Parent instance": "übergeordnete Instanz",
 			"Child instance": "verbundene Instanz",
 
-			"__actions__": "ModuleActivityPanel",
+			"__actions: ModuleActivityPanel__": "",
 			"Module activity": "Modul-Aktivitäten",
 			"Timestamp": "Zeitpunkt",
 			"Activity": "Aktivität",
-			"Refresh panel": "Panel aktualisieren",
 
-			"__actions__": "ShowApiCallStats",
+			"__actions: ShowApiCallStats__": "",
 			"Show API call statistics": "API-Aufrufstatistik anzeigen",
 			"no collected data": "keine gesammelten Daten",
 			"Statistics of API calls": "Statistik der API-Aufrufe",
@@ -136,15 +135,15 @@
 			"Min": "Minimum",
 			"Max": "Maximum",
 
-			"__actions__": "ClearApiCallStats",
+			"__actions: ClearApiCallStats__": "",
 			"Clear API call statistics": "API-Aufrufstatistik löschen",
 
-			"__actions__": "GetRefreshDataCacheFormAction",
+			"__actions: GetRefreshDataCacheFormAction__": "",
 			"To avoid API limitations, configurator data is requested only every ${expires_in} (last: ${tstamp})":
 				"Zur Vermeidung von API-Limitierungen werden Konfigurator-Daten nur alle ${expires_in} (zuletzt: ${tstamp}) abgefragt",
 			"Refresh cache": "Cache aktualisieren",
 
-			"__status__": "Status",
+			"__status: Status__": "",
 			"Instance getting created": "Instanz wird erstellt",
 			"Instance is active": "Instanz ist aktiv",
 			"Instance is deleted": "Instanz wird gelöscht",

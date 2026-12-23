@@ -3340,6 +3340,12 @@ trait StubsCommonLib
     }
 
     // Tabelle „Ressourcenverbrauch“ (heute und die letzten Tage, aus Attribut ModuleStats)
+    // Höhe einer Liste im Formular: so viele Zeilen wie Einträge, mindestens $min, höchstens $max – darüber scrollt die Liste
+    private function FormRowCount(array $values, int $min = 5, int $max = 20): int
+    {
+        return max($min, min(count($values), $max));
+    }
+
     private function GetResourceUsageValues()
     {
         $values = [];
@@ -3413,13 +3419,13 @@ trait StubsCommonLib
                             $v = $this->ExplodeReferences($this->InstanceID);
                             foreach (['ReferencedBy', 'Referencing', 'ReferencedVars', 'ReferencedTimer'] as $ident) {
                                 $this->UpdateFormField($ident, 'values', json_encode($v[$ident]));
-                                $this->UpdateFormField($ident, 'rowCount', count($v[$ident]) > 0 ? count($v[$ident]) : 1);
+                                $this->UpdateFormField($ident, 'rowCount', $this->FormRowCount($v[$ident]));
                             }
                             break;
                         case 'ModuleActivity':
                             $logV = $this->ReadModuleActivity();
                             $this->UpdateFormField('ModuleActivity', 'values', json_encode($logV));
-                            $this->UpdateFormField('ModuleActivity', 'rowCount', count($logV) > 0 ? count($logV) : 1);
+                            $this->UpdateFormField('ModuleActivity', 'rowCount', $this->FormRowCount($logV));
                             break;
                         case 'InstanceInfo':
                             $s = $this->InstanceInfo($this->InstanceID);
@@ -3428,7 +3434,7 @@ trait StubsCommonLib
                         case 'InstanceInfo_Resources':
                             $values = $this->GetResourceUsageValues();
                             $this->UpdateFormField('InstanceInfo_Resources', 'values', json_encode($values));
-                            $this->UpdateFormField('InstanceInfo_Resources', 'rowCount', count($values) > 0 ? count($values) : 1);
+                            $this->UpdateFormField('InstanceInfo_Resources', 'rowCount', $this->FormRowCount($values));
                             break;
                         case 'ModuleInformation':
                             $s = $this->InstanceInfo($this->InstanceID);
@@ -3437,7 +3443,7 @@ trait StubsCommonLib
                         case 'ResourceUsage':
                             $values = $this->GetResourceUsageValues();
                             $this->UpdateFormField('ResourceUsage', 'values', json_encode($values));
-                            $this->UpdateFormField('ResourceUsage', 'rowCount', count($values) > 0 ? count($values) : 1);
+                            $this->UpdateFormField('ResourceUsage', 'rowCount', $this->FormRowCount($values));
                             break;
                         default:
                             $this->SendDebug(__FUNCTION__, 'unsupported area ' . $jparams['area'], 0);
