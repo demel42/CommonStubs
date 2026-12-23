@@ -257,6 +257,61 @@ trait StubsCommonLib
         return $used;
     }
 
+    // Objekt, dem der Hook $ident zugeordnet ist: zuerst die Einträge der WebHook Control (haben Vorrang), dann die nativen
+    // Hooks (Liste "InternalHooks" im Formular der WebHook Control, nicht dokumentiert, vorhanden ab Symcon 9.1);
+    // 0 = nicht registriert, -1 = nicht feststellbar
+    private function HookOwner(string $ident): int
+    {
+        $owner = -1;
+        $path = $this->HookPath($ident);
+        $ids = (array) IPS_GetInstanceListByModuleID('{015A6EB8-D6E5-4B93-B496-0D3F77AE9FE1}'); // WebHook Control
+        if (count($ids) > 0) {
+            $hooks = @json_decode((string) IPS_GetProperty($ids[0], 'Hooks'), true);
+            if (is_array($hooks)) {
+                foreach ($hooks as $hook) {
+                    if ($this->HookPath((string) ($hook['Hook'] ?? '')) == $path) {
+                        $owner = (int) ($hook['TargetID'] ?? 0);
+                        break;
+                    }
+                }
+            }
+            if ($owner == -1) {
+                $form = @json_decode((string) IPS_GetConfigurationForm($ids[0]), true);
+                if ($form != false) {
+                    foreach ((array) ($form['actions'] ?? []) as $item) {
+                        if (($item['name'] ?? '') == 'InternalHooks' && isset($item['values']) && is_array($item['values'])) {
+                            $owner = 0;
+                            foreach ($item['values'] as $hook) {
+                                if ($this->HookPath((string) ($hook['Hook'] ?? '')) == $path) {
+                                    $owner = (int) ($hook['TargetID'] ?? 0);
+                                    break;
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        $this->SendDebug(__FUNCTION__, 'ident=' . $ident . ', owner=' . $owner, 0);
+        return $owner;
+    }
+
+    // Hinweis für das Formular, wenn der Hook $ident nicht dieser Instanz zugeordnet ist; '' = in Ordnung oder nicht feststellbar
+    private function HookOwnerHint(string $ident): string
+    {
+        $owner = $this->HookOwner($ident);
+        if ($owner == -1 || $owner == $this->InstanceID) {
+            return '';
+        }
+        $hook = '/hook/' . $this->HookPath($ident);
+        if ($owner == 0) {
+            return $this->TranslateFormat('Webhook {$hook} is not registered', ['{$hook}' => $hook]);
+        }
+        $object = IPS_ObjectExists($owner) ? IPS_GetName($owner) . ' (' . $owner . ')' : (string) $owner;
+        return $this->TranslateFormat('Webhook {$hook} is assigned to {$object}, not to this instance', ['{$hook}' => $hook, '{$object}' => $object]);
+    }
+
     private function LegacyRegisterHook(string $ident)
     {
         $this->SendDebug(__FUNCTION__, 'ident=' . $ident, 0);

@@ -77,6 +77,8 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 ## WebHook und OAuth
 
 `bool HookIsUsed(string $ident)` – `true`, wenn der Hook `$ident` (z. B. `/hook/xyz`) in der WebHook Control von einer anderen Instanz belegt ist (native Hooks von `IPSModuleStrict`-Instanzen sind dort nicht sichtbar)<br>
+`int HookOwner(string $ident)` – ID des Objekts, dem der Hook `$ident` zugeordnet ist: Eintrag der WebHook Control (Script bzw. Instanz), sonst nativer Hook einer `IPSModuleStrict`-Instanz (aus der Liste „Hooks (Internal)“ im Formular der WebHook Control – nicht dokumentiert, vorhanden ab Symcon 9.1); `0` = nicht registriert, `-1` = nicht feststellbar<br>
+`string HookOwnerHint(string $ident)` – Hinweistext für das Formular, wenn der Hook fehlt oder einem anderen Objekt zugeordnet ist (sonst `''`, auch wenn nicht feststellbar); nur aufrufen, wenn der Hook registriert sein soll (Instanz aktiv, Hook eingeschaltet). Anzeige fett direkt unter der Titelzeile, z. B. `$hint = $this->HookOwnerHint($hook); if ($hint != '') { $formElements[] = ['type' => 'Label', 'bold' => true, 'caption' => $hint]; }`<br>
 `bool CommonRegisterHook(string $ident)` – Hook für diese Instanz registrieren; bei `IPSModuleStrict` nativ (flüchtig, `/hook/` wird abgeschnitten) nach Entfernen eines alten Eintrags dieser Instanz in der WebHook Control, sonst Eintrag in der WebHook Control (übernimmt einen fremden Eintrag)<br>
 `bool CommonUnregisterHook(string $ident)` – Hook dieser Instanz entfernen (nativ und in der WebHook Control)<br>
 `void CommonCleanupHook()` – alle Einträge dieser Instanz in der WebHook Control entfernen (in `Destroy()`, nur beim endgültigen Löschen; native Hooks entfernt Symcon selbst)<br>

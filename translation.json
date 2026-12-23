@@ -4,6 +4,10 @@
 			"__function__": "CheckPrerequisites",
 			"The following system prerequisites are missing": "Folgende Systemvoraussetzungen fehlen",
 
+			"__function__": "HookOwnerHint",
+			"Webhook {$hook} is not registered": "Der WebHook {$hook} ist nicht registriert",
+			"Webhook {$hook} is assigned to {$object}, not to this instance": "Der WebHook {$hook} ist {$object} zugeordnet, nicht dieser Instanz",
+
 			"__function__": "GetSecretFormItem",
 			"Show": "einblenden",
 			"Hide": "ausblenden",
