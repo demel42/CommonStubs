@@ -129,11 +129,14 @@ Bei `IPSModuleStrict` sind die Felder `Buffer` und `Payload` eines Datenpakets s
 `string HttpCode2Text(int $code)` – Text zu einem HTTP-Statuscode<br>
 `string|false RegexpPattern(string $type, bool $add_empty)` – regulärer Ausdruck für Formular-Validierung (`empty`, `hook`, `ip`, `mail`, `telno`); `$add_empty` erlaubt zusätzlich einen leeren Wert<br>
 `bool IsValidID(int $id)` – `true` für eine reale Objekt-ID (10000 … 59999)<br>
+Konstanten `OBJECTID_MIN` (10000), `OBJECTID_MAX` (59999) – Bereich gültiger Objekt-IDs; `OBJECTID_INVALID` (1) – „kein Objekt“ in Objekt-Auswahlfeldern (Vorgabe von Symcon für `SelectObject` usw., eine eigene Konstante bietet Symcon nicht), z. B. als `add` einer Listen-Spalte oder Vorgabe einer Property; nicht `0` (Wurzel) und nicht `-1` (Anzeige „Objekt #-1 existiert nicht“)<br>
 <br>
 `array GetSystemLocation()` – Standort aus der Location-Instanz (`['latitude' => …, 'longitude' => …]`, sonst 0/0)<br>
 `array GetConfiguratorLocation(int $catID)` – Pfad der Kategorie als Liste von Namen (für `location` in Konfiguratoren)<br>
 `int GetConnectionID()` – ID der übergeordneten Instanz<br>
 `array|false MigrateDecode(string $JSONData)`, `string MigrateEncode(array $data)` – für `Migrate()`: Persistenz der Instanz (`attributes`, `configuration`) als Array bzw. wieder als JSON (beide Teile immer als Objekt, sonst lehnt Symcon die Migration ab)<br>
+`string MigrateGetVersion(array $data)` – für `Migrate()`: Stand, bis zu dem die gespeicherte Konfiguration schon umgestellt ist – Vermerk `Migrated` in `UpdateInfo`, sonst die Version des letzten abgeschlossenen Updates; `''` wenn unbekannt<br>
+`void MigrateSetVersion(array &$data)` – für `Migrate()`: am Ende die aktuelle Modul-Version als `Migrated` in `UpdateInfo` vermerken (`Version` bleibt unverändert, damit `CheckModuleUpdate()` ausstehende Schritte mit Zustimmung weiter sieht). Ohne den Vermerk liefe eine Umstellung bei jedem Laden erneut, solange ein solcher Schritt aussteht. Symcon speichert in `Migrate()` geänderte Attribute nicht selbst; `CheckUpdate()` schreibt `UpdateInfo` in `ApplyChanges()` mit dem Vermerk zurück<br>
 Muster:
 ```php
 public function Migrate($JSONData)
@@ -144,9 +147,18 @@ public function Migrate($JSONData)
         return '';
     }
     $changed = $this->MigratePresentationProperty($data);
-    return $changed ? $this->MigrateEncode($data) : '';
+    if ($this->version2num($this->MigrateGetVersion($data)) < $this->version2num('2.1')) {
+        // stille Umstellung der Konfiguration für 2.1 (ohne Bedeutungsänderung)
+        $changed = true;
+    }
+    if ($changed) {
+        $this->MigrateSetVersion($data);
+        return $this->MigrateEncode($data);
+    }
+    return '';
 }
 ```
+Umstellungen in `Migrate()` nach Möglichkeit setzend schreiben (Ziel aus der Quelle berechnen), nicht ergänzend. Alles, was das Verhalten oder Objekte außerhalb der Konfiguration ändert, gehört in `CheckModuleUpdate()`/`CompleteModuleUpdate()` (mit Zustimmung des Benutzers).
 `string GetModulePrefix()` – Präfix des Moduls (aus `module.json`)<br>
 `string GetModuleDir()` – Verzeichnis des Moduls (aus `CommonConstruct()`)<br>
 `string ScriptType2Name(int $scriptType)`, `string EventType2Name(int $eventType)`, `string ObjectType2Name(int $objectType)` – übersetzte Bezeichnung des Typs<br>
@@ -179,7 +191,7 @@ dazu bei Bedarf in module.php: `array CheckModulePrerequisites()` – Liste der 
 `string CheckConfiguration()` – Fehler der Konfiguration als Text (`''`: alles in Ordnung)<br>
 dazu bei Bedarf in module.php: `array CheckModuleConfiguration()` – Liste der Fehler<br>
 <br>
-`string|false CheckUpdate()` – ausstehende Arbeiten nach einem Modul-Update als Text (`''` bzw. `false`: nichts zu tun)<br>
+`string|false CheckUpdate()` – ausstehende Arbeiten nach einem Modul-Update als Text (`''` bzw. `false`: nichts zu tun); ein Vermerk `Migrated` aus `MigrateSetVersion()` bleibt in `UpdateInfo` erhalten<br>
 dazu bei Bedarf in module.php: `array CheckModuleUpdate(array $oldInfo, array $newInfo)` – Liste der nötigen Arbeiten<br>
 `bool CompleteUpdate()` – Update abschließen (Schaltfläche „Update abschließen“)<br>
 dazu bei Bedarf in module.php: `string|false CompleteModuleUpdate(array $oldInfo, array $newInfo)` – Arbeiten ausführen; Fehlertext oder `false`<br>

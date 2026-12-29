@@ -6,6 +6,18 @@ if (!defined('SCRIPTTYPE_IPSWORKFLOW')) {
     define('SCRIPTTYPE_IPSWORKFLOW', 2);
 }
 
+// Objekt-IDs: gültiger Bereich und Wert für „kein Objekt“ in Objekt-Auswahlfeldern (SelectObject, SelectVariable, …;
+//   Vorgabe von Symcon, eine eigene Konstante gibt es nicht) – nicht 0 (Wurzel), nicht -1 („Objekt #-1 existiert nicht“)
+if (defined('OBJECTID_INVALID') == false) {
+    define('OBJECTID_INVALID', 1);
+}
+if (defined('OBJECTID_MIN') == false) {
+    define('OBJECTID_MIN', 10000);
+}
+if (defined('OBJECTID_MAX') == false) {
+    define('OBJECTID_MAX', 59999);
+}
+
 trait StubsCommonLib
 {
     // Parameter bewusst ohne Typangabe: passt so zu IPSModule und IPSModuleStrict
@@ -2033,6 +2045,36 @@ trait StubsCommonLib
         return (string) json_encode($data);
     }
 
+    // Migrate(): Stand, bis zu dem Migrate() die gespeicherte Konfiguration schon umgestellt hat – 'Migrated' in
+    //   UpdateInfo, sonst die Version des letzten abgeschlossenen Updates; '' wenn unbekannt.
+    //   Vergleich z. B. per version2num($this->MigrateGetVersion($data)) < version2num('2.1').
+    //   'Migrated' ist nötig, weil CheckUpdate() die Version nicht weiterschreibt, solange ein Schritt mit
+    //   Zustimmung (CompleteModuleUpdate()) aussteht – Migrate() liefe sonst bei jedem Laden erneut.
+    private function MigrateGetVersion(array $data)
+    {
+        $info = @json_decode((string) ($data['attributes']['UpdateInfo'] ?? ''), true);
+        if (is_array($info) == false) {
+            return '';
+        }
+        return (string) ($info['Migrated'] ?? ($info['Version'] ?? ''));
+    }
+
+    // Migrate(): am Ende vermerken, dass die Konfiguration auf dem Stand der aktuellen Modul-Version ist. Ein in
+    //   Migrate() geschriebenes Attribut wird nicht gespeichert; CheckUpdate() (in ApplyChanges()) schreibt
+    //   UpdateInfo deshalb mit 'Migrated' zurück.
+    private function MigrateSetVersion(array &$data)
+    {
+        $info = @json_decode((string) ($data['attributes']['UpdateInfo'] ?? ''), true);
+        if (is_array($info) == false) {
+            $info = [];
+        }
+        $inst = IPS_GetInstance($this->InstanceID);
+        $mod = IPS_GetModule($inst['ModuleInfo']['ModuleID']);
+        $lib = IPS_GetLibrary($mod['LibraryID']);
+        $info['Migrated'] = $lib['Version'];
+        $data['attributes']['UpdateInfo'] = json_encode($info);
+    }
+
     // Migrate(): bestehende Instanz, in deren gespeicherter Konfiguration 'use_presentation' fehlt (Update auf eine
     //   Version mit Darstellungen), behält die Variablenprofile. Migrate() wird beim Anlegen einer Instanz nicht
     //   aufgerufen, eine neue Instanz bekommt also den Default aus RegisterPresentationProperty().
@@ -2855,7 +2897,7 @@ trait StubsCommonLib
 
     private function IsValidID($id)
     {
-        return $id >= 10000 && $id <= 59999;
+        return $id >= OBJECTID_MIN && $id <= OBJECTID_MAX;
     }
 
     // wird in ApplyChanges() aufgerufen: Referenzen neu setzen, dazu Modul-Informationen ins Debug
@@ -3934,18 +3976,27 @@ trait StubsCommonLib
 
         @$updateInfo = $this->ReadAttributeString('UpdateInfo');
         $oldInfo = json_decode($updateInfo != false ? $updateInfo : '', true);
-        if ($oldInfo == false) {
+        if ($oldInfo == false || isset($oldInfo['Version']) == false) {
             $this->SendDebug(__FUNCTION__, 'no old version saved, force current', 0);
+            $migrated = is_array($oldInfo) ? ($oldInfo['Migrated'] ?? null) : null;
             $oldInfo = [
                 'Version' => $lib['Version'],
                 'Build'   => $lib['Build'],
                 'Date'    => $lib['Date'],
                 'tstamp'  => time(),
             ];
+            if ($migrated !== null) {
+                $oldInfo['Migrated'] = $migrated;
+            }
             $this->WriteAttributeString('UpdateInfo', json_encode($oldInfo));
             return false;
         }
         $oldVersion = $this->version2str($oldInfo);
+
+        // 'Migrated' (aus Migrate()) bleibt erhalten; ein dort geschriebenes Attribut wird erst hier gespeichert
+        if (isset($oldInfo['Migrated'])) {
+            $this->WriteAttributeString('UpdateInfo', json_encode($oldInfo));
+        }
 
         $newInfo = [
             'Version' => $lib['Version'],
@@ -3991,6 +4042,9 @@ trait StubsCommonLib
         $this->SendDebug(__FUNCTION__, 'different version, nothing todo (' . $m . ')', 0);
 
         $newInfo['tstamp'] = time();
+        if (isset($oldInfo['Migrated'])) {
+            $newInfo['Migrated'] = $oldInfo['Migrated'];
+        }
         $this->WriteAttributeString('UpdateInfo', json_encode($newInfo));
 
         return '';
@@ -4049,6 +4103,9 @@ trait StubsCommonLib
         }
 
         $newInfo['tstamp'] = time();
+        if (isset($oldInfo['Migrated'])) {
+            $newInfo['Migrated'] = $oldInfo['Migrated'];
+        }
         $this->WriteAttributeString('UpdateInfo', json_encode($newInfo));
 
         IPS_ApplyChanges($this->InstanceID);
