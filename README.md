@@ -264,3 +264,16 @@ dazu bei Bedarf in module.php: `string|false CompleteModuleUpdate(array $oldInfo
 
 `void CommonConstruct(string $dir)` – in `__construct()`: Modulverzeichnis und Startzeit merken<br>
 `void CommonDestruct()` – in `__destruct()`: Speicherbedarf und Laufzeit für das Panel „Information“ erfassen (Attribut `ModuleStats`)<br>
+
+## Tests
+
+Unter `tests/` liegen PHPUnit-Tests für die Hilfsfunktionen, die ohne Symcon-Kernel auskommen: `GetArrayElem()`, Formatierungen (`seconds2duration()`, `size2str()`, `msec2str()`, `format_float()` …), `MaskSecrets()`, Datenfluss-Kodierung, `Migrate…()`-Helfer, Umsetzung von Profilen in Darstellungen (`VarProfile2Presentation()`, `VarProfile2Intervals()`, `ParseProfilePlaceholder()`, `ScaledValuePresentation()` …), `RegexpPattern()`, `version2num()`.
+Funktionen, die Kernel-Funktionen aufrufen (Variablen, Hooks, Formular, Timer), werden weiter auf einem Test-System geprüft.
+
+Voraussetzungen: PHPUnit 12, PHP 8.3 oder neuer mit den Erweiterungen `dom`, `mbstring`, `xmlwriter`, und die [SymconStubs](https://github.com/symcon/SymconStubs) (Pfad über die Umgebungsvariable `SYMCON_STUBS`, sonst `../SymconStubs` neben CommonStubs oder `~/.local/share/phpstan/SymconStubs`).
+
+```
+phpunit -c tests/phpunit.xml
+```
+
+Der Trait wird in `tests/TestHost.php` in eine Klasse auf Basis von `IPSModuleStrict` eingebunden; die Instanz entsteht ohne Konstruktor, `SendDebug()` und die Buffer sind durch Arrays ersetzt. Private Funktionen ruft `CommonStubsTestCase::call()` per Reflection auf.

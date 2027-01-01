@@ -996,7 +996,9 @@ trait StubsCommonLib
         // Header: Name: [Schema ]wert
         $str = (string) preg_replace('/((?:^|[\r\n"\'\[,>])\s*' . $header_names . '\s*:\s*(?:(?:Bearer|Basic|Digest|Token)\s+)?)[^\r\n"\']+/im', '${1}' . $mask, $str);
         // print_r(): [name] => wert
-        $str = (string) preg_replace('/(\[' . $names . '\]\s*=>\s*)(?!Array\s*$)[^\r\n]+/im', '${1}' . $mask, $str);
+        //   nur Leerzeichen/Tab um "=>" (possessiv): sonst fällt die Ausnahme für "Array" durch Zurückgehen weg,
+        //   und bei leerem Wert würde die nächste Zeile ersetzt
+        $str = (string) preg_replace('/(\[' . $names . '\][ \t]*=>[ \t]*+)(?!Array[ \t]*$)[^\r\n]+/im', '${1}' . $mask, $str);
         // XML: <name>wert</name>
         $str = (string) preg_replace('/(<(' . $names . ')(?:\s[^>]*)?>)[^<]*(<\/\2\s*>)/i', '${1}' . $mask . '${3}', $str);
 
@@ -4984,7 +4986,7 @@ trait StubsCommonLib
             'empty' => '^$',
             'hook'  => '^/hook/[-a-zA-Z0-9_]+$',
             'ip'    => '^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$',
-            'mail'  => '^[a-zA-z0-9.-]+\@[a-zA-z0-9.-]+.[a-zA-Z]+.$',
+            'mail'  => '^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
             'telno' => '^((\\+|00)[1-9]\\d{0,3}|0 ?[1-9]|\\(00? ?[1-9][\\d ]*\\))[\\d\\-/ ]*$',
         ];
 
@@ -4997,7 +4999,7 @@ trait StubsCommonLib
                     $pattern .= '|^$';
                 }
             } else {
-                $this->SendDebug(__FUNCTION__, 'pattern "$type" not found', 0);
+                $this->SendDebug(__FUNCTION__, 'pattern "' . $type . '" not found', 0);
             }
         }
         return $pattern;
