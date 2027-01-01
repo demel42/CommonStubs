@@ -341,9 +341,9 @@ trait StubsCommonLib
         }
     }
 
+    // aus Destroy(): die Instanz ist dann schon gelöscht, SendDebug() ergäbe "InstanceInterface is not available"
     private function CleanupWebHookControlEntries()
     {
-        $this->SendDebug(__FUNCTION__, '', 0);
         $ids = (array) IPS_GetInstanceListByModuleID('{015A6EB8-D6E5-4B93-B496-0D3F77AE9FE1}'); // WebHook Control
         if (count($ids) > 0) {
             $hooks = json_decode(IPS_GetProperty($ids[0], 'Hooks'), true);
@@ -351,7 +351,6 @@ trait StubsCommonLib
             $changed = false;
             foreach ($hooks as $index => $hook) {
                 if ($hook['TargetID'] == $this->InstanceID) {
-                    $this->SendDebug(__FUNCTION__, 'delete hook ' . $hook['Hook'] . ' with correct TargetID ' . $this->InstanceID, 0);
                     $changed = true;
                 } else {
                     $new_hooks[] = $hook;
@@ -460,9 +459,9 @@ trait StubsCommonLib
         }
     }
 
+    // aus Destroy(): ohne SendDebug() (s. CleanupWebHookControlEntries())
     private function CleanupWebOAuthControlEntries()
     {
-        $this->SendDebug(__FUNCTION__, '', 0);
         $ids = (array) IPS_GetInstanceListByModuleID('{F99BF07D-CECA-438B-A497-E4B55F139D37}'); // WebOAuth Control
         if (count($ids) > 0) {
             $clientIDs = json_decode(IPS_GetProperty($ids[0], 'ClientIDs'), true);
@@ -470,7 +469,6 @@ trait StubsCommonLib
             $changed = false;
             foreach ($clientIDs as $index => $clientID) {
                 if ($clientID['TargetID'] == $this->InstanceID) {
-                    $this->SendDebug(__FUNCTION__, 'delete clientID ' . $clientID['ClientID'] . ' with correct TargetID ' . $this->InstanceID, 0);
                     $changed = true;
                 } else {
                     $new_clientIDs[] = $clientID;
