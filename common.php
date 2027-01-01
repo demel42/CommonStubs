@@ -395,6 +395,31 @@ trait StubsCommonLib
         $this->CleanupWebHookControlEntries();
     }
 
+    // Hook der Instanz pflegen (in ApplyChanges() bzw. bei KR_READY): $ident registrieren bzw. mit $ident = '' abmelden.
+    //   Ein zuvor hierüber registrierter, inzwischen anderer Hook wird abgemeldet (laut Symcon-Doku zu UnregisterHook nötig,
+    //   wenn sich der Hook zur Laufzeit ändert). Abgemeldet wird nur, was (noch) dieser Instanz gehört.
+    //   Die Adresse steht im Buffer "RegisteredHook": flüchtig wie der native Hook (beide sind nach Neustart von Symcon
+    //   und nach einem Modul-Reload weg, getestet 01.01.2027).
+    private function CommonMaintainHook(string $ident): bool
+    {
+        $old = $this->GetBuffer('RegisteredHook');
+        $path = $ident != '' ? $this->HookPath($ident) : '';
+        if ($old != '' && $old != $path) {
+            $owner = $this->HookOwner($old);
+            if ($owner == $this->InstanceID || $owner == -1) {
+                $this->CommonUnregisterHook($old);
+            } else {
+                $this->SendDebug(__FUNCTION__, 'previous hook ' . $old . ' is not owned by this instance (owner=' . $owner . '), not unregistered', 0);
+            }
+        }
+        $ret = true;
+        if ($path != '') {
+            $ret = $this->CommonRegisterHook($path);
+        }
+        $this->SetBuffer('RegisteredHook', $ret ? $path : '');
+        return $ret;
+    }
+
     private function GetMimeType(string $extension)
     {
         $lines = file(IPS_GetKernelDirEx() . 'mime.types');

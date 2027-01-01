@@ -82,6 +82,7 @@ Darstellungen (ab Symcon 9.0) statt Variablenprofilen, wählbar pro Instanz (Eig
 `bool CommonRegisterHook(string $ident)` – Hook für diese Instanz nativ registrieren (flüchtig, `/hook/` wird abgeschnitten); vorher wird ein Eintrag dieser Instanz in der WebHook Control entfernt (Altlast aus der Zeit vor `IPSModuleStrict`, hätte Vorrang)<br>
 `bool CommonUnregisterHook(string $ident)` – Hook dieser Instanz entfernen (nativ und ggf. in der WebHook Control)<br>
 `void CommonCleanupHook()` – alle Einträge dieser Instanz in der WebHook Control entfernen (in `Destroy()`, nur beim endgültigen Löschen; native Hooks entfernt Symcon selbst)<br>
+`bool CommonMaintainHook(string $ident)` – Hook der Instanz pflegen (in `ApplyChanges()` bzw. bei `KR_READY` statt `CommonRegisterHook()`): `$ident` registrieren, mit `''` abmelden; ein zuvor hierüber registrierter, inzwischen geänderter Hook wird abgemeldet, sofern er noch dieser Instanz gehört (laut Symcon-Doku zu `UnregisterHook` nötig, wenn sich der Hook zur Laufzeit ändert). Merkt sich die Adresse im Buffer `RegisteredHook` (flüchtig wie der native Hook)<br>
 <br>
 `bool CommonRegisterOAuth(string $ident)` – OAuth-ClientID (Symcon-OAuth) für diese Instanz nativ registrieren (flüchtig); vorher wird ein Eintrag dieser Instanz in der WebOAuth Control entfernt<br>
 `bool CommonUnregisterOAuth(string $ident)` – OAuth-ClientID dieser Instanz entfernen (nativ und ggf. in der WebOAuth Control)<br>
@@ -265,7 +266,7 @@ dazu bei Bedarf in module.php: `string|false CompleteModuleUpdate(array $oldInfo
 
 ## Tests
 
-Unter `tests/` liegen PHPUnit-Tests für die Hilfsfunktionen, die ohne Symcon-Kernel auskommen: `GetArrayElem()`, Formatierungen (`seconds2duration()`, `size2str()`, `msec2str()`, `format_float()` …), `MaskSecrets()`, Datenfluss-Kodierung, `Migrate…()`-Helfer, Umsetzung von Profilen in Darstellungen (`VarProfile2Presentation()`, `VarProfile2Intervals()`, `ParseProfilePlaceholder()`, `ScaledValuePresentation()` …), `RegexpPattern()`, `version2num()`.
+Unter `tests/` liegen PHPUnit-Tests für die Hilfsfunktionen, die ohne Symcon-Kernel auskommen: `GetArrayElem()`, Formatierungen (`seconds2duration()`, `size2str()`, `msec2str()`, `format_float()` …), `MaskSecrets()`, Datenfluss-Kodierung, `Migrate…()`-Helfer, Umsetzung von Profilen in Darstellungen (`VarProfile2Presentation()`, `VarProfile2Intervals()`, `ParseProfilePlaceholder()`, `ScaledValuePresentation()` …), `RegexpPattern()`, `version2num()`, die Logik von `CommonMaintainHook()` (Registrieren/Abmelden ersetzt durch Aufzeichnungen, `tests/HookTestHost.php`).
 Funktionen, die Kernel-Funktionen aufrufen (Variablen, Hooks, Formular, Timer), werden weiter auf einem Test-System geprüft.
 
 Voraussetzungen: PHPUnit 12, PHP 8.3 oder neuer mit den Erweiterungen `dom`, `mbstring`, `xmlwriter`, und die [SymconStubs](https://github.com/symcon/SymconStubs) (Pfad über die Umgebungsvariable `SYMCON_STUBS`, sonst `../SymconStubs` neben CommonStubs oder `~/.local/share/phpstan/SymconStubs`).

@@ -26,4 +26,5 @@ if ($stubs == '') {
 require_once $stubs . '/autoload.php';
 require_once __DIR__ . '/../common.php';
 require_once __DIR__ . '/TestHost.php';
+require_once __DIR__ . '/HookTestHost.php';
 require_once __DIR__ . '/CommonStubsTestCase.php';
