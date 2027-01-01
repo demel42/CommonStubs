@@ -20,8 +20,7 @@ if (defined('OBJECTID_MAX') == false) {
 
 trait StubsCommonLib
 {
-    // Parameter bewusst ohne Typangabe: passt so zu IPSModule und IPSModuleStrict
-    protected function SetValue($ident, $value): bool
+    protected function SetValue(string $ident, mixed $value): bool
     {
         @$varID = $this->GetIDForIdent($ident);
         if ($varID == false) {
@@ -56,7 +55,7 @@ trait StubsCommonLib
         }
     }
 
-    protected function GetValue($ident): mixed
+    protected function GetValue(string $ident): mixed
     {
         @$varID = $this->GetIDForIdent($ident);
         if ($varID == false) {
@@ -249,23 +248,13 @@ trait StubsCommonLib
         return $content;
     }
 
+    // true, wenn der Hook $ident einem anderen Objekt zugeordnet ist (Eintrag der WebHook Control oder nativer Hook);
+    //   nicht feststellbar (HookOwner() = -1) gilt als frei
     private function HookIsUsed(string $ident)
     {
-        $this->SendDebug(__FUNCTION__, 'ident=' . $ident, 0);
-        $used = false;
-        $ids = (array) IPS_GetInstanceListByModuleID('{015A6EB8-D6E5-4B93-B496-0D3F77AE9FE1}'); // WebHook Control
-        if (count($ids) > 0) {
-            $hooks = json_decode(IPS_GetProperty($ids[0], 'Hooks'), true);
-            foreach ($hooks as $hook) {
-                if ($this->HookPath($hook['Hook']) == $this->HookPath($ident)) {
-                    if ($hook['TargetID'] != $this->InstanceID) {
-                        $used = true;
-                    }
-                    break;
-                }
-            }
-        }
-        $this->SendDebug(__FUNCTION__, 'used=' . $this->bool2str($used), 0);
+        $owner = $this->HookOwner($ident);
+        $used = $owner > 0 && $owner != $this->InstanceID;
+        $this->SendDebug(__FUNCTION__, 'ident=' . $ident . ', used=' . $this->bool2str($used), 0);
         return $used;
     }
 
@@ -324,38 +313,9 @@ trait StubsCommonLib
         return $this->TranslateFormat('Webhook {$hook} is assigned to {$object}, not to this instance', ['{$hook}' => $hook, '{$object}' => $object]);
     }
 
-    private function LegacyRegisterHook(string $ident)
-    {
-        $this->SendDebug(__FUNCTION__, 'ident=' . $ident, 0);
-        $ids = (array) IPS_GetInstanceListByModuleID('{015A6EB8-D6E5-4B93-B496-0D3F77AE9FE1}'); // WebHook Control
-        if (count($ids) > 0) {
-            $hooks = json_decode(IPS_GetProperty($ids[0], 'Hooks'), true);
-            $found = false;
-            foreach ($hooks as $index => $hook) {
-                if ($this->HookPath($hook['Hook']) == $this->HookPath($ident)) {
-                    if ($hook['TargetID'] != $this->InstanceID) {
-                        $this->SendDebug(__FUNCTION__, 'already exists with foreign TargetID ' . $hook['TargetID'] . ', overwrite with ' . $this->InstanceID, 0);
-                        $hooks[$index]['TargetID'] = $this->InstanceID;
-                    } else {
-                        $this->SendDebug(__FUNCTION__, 'already exists with correct TargetID ' . $this->InstanceID, 0);
-                    }
-                    $found = true;
-                    break;
-                }
-            }
-            if ($found == false) {
-                $hooks[] = [
-                    'Hook'     => $ident,
-                    'TargetID' => $this->InstanceID
-                ];
-                $this->SendDebug(__FUNCTION__, 'not found, create with TargetID ' . $this->InstanceID, 0);
-            }
-            IPS_SetProperty($ids[0], 'Hooks', json_encode($hooks));
-            IPS_ApplyChanges($ids[0]);
-        }
-    }
-
-    private function LegacyUnregisterHook(string $ident)
+    // Einträge der WebHook Control (aus der Zeit vor IPSModuleStrict) aufräumen: ein Eintrag hat Vorrang vor dem
+    //   nativen Hook gleicher Adresse und bleibt beim Modul-Update stehen
+    private function RemoveWebHookControlEntry(string $ident)
     {
         $this->SendDebug(__FUNCTION__, 'ident=' . $ident, 0);
         $ids = (array) IPS_GetInstanceListByModuleID('{015A6EB8-D6E5-4B93-B496-0D3F77AE9FE1}'); // WebHook Control
@@ -381,7 +341,7 @@ trait StubsCommonLib
         }
     }
 
-    private function LegacyCleanupHook()
+    private function CleanupWebHookControlEntries()
     {
         $this->SendDebug(__FUNCTION__, '', 0);
         $ids = (array) IPS_GetInstanceListByModuleID('{015A6EB8-D6E5-4B93-B496-0D3F77AE9FE1}'); // WebHook Control
@@ -404,13 +364,6 @@ trait StubsCommonLib
         }
     }
 
-    // IPSModuleStrict: native, flüchtige Hooks; IPSModule: Eintrag in der WebHook Control
-    private function IsStrictModule()
-    {
-        // voll qualifiziert: CommonStubs wird in den Modulen in einen Namespace eingebettet
-        return $this instanceof \IPSModuleStrict;
-    }
-
     // Hook-Adresse ohne führendes "/hook/" (Form für die nativen Funktionen); auch zum Vergleich von Einträgen der
     //   WebHook Control, die dort je nach Herkunft mit oder ohne "/hook/" stehen
     private function HookPath(string $ident)
@@ -418,37 +371,29 @@ trait StubsCommonLib
         return preg_replace('#^/?hook/#', '', $ident);
     }
 
+    // nativer, flüchtiger Hook (in Create()/ApplyChanges() registrieren); ein Eintrag in der WebHook Control hat Vorrang → vorher entfernen
     private function CommonRegisterHook(string $ident)
     {
-        if ($this->IsStrictModule()) {
-            // ein Eintrag in der WebHook Control hat Vorrang vor dem nativen Hook → vorher entfernen
-            $this->LegacyUnregisterHook($ident);
-            $path = $this->HookPath($ident);
-            $ret = parent::RegisterHook($path);
-            $this->SendDebug(__FUNCTION__, 'native hook ' . $path . ' => ' . $this->bool2str($ret), 0);
-            return $ret;
-        }
-        $this->LegacyRegisterHook($ident);
-        return true;
+        $this->RemoveWebHookControlEntry($ident);
+        $path = $this->HookPath($ident);
+        $ret = parent::RegisterHook($path);
+        $this->SendDebug(__FUNCTION__, 'native hook ' . $path . ' => ' . $this->bool2str($ret), 0);
+        return $ret;
     }
 
     private function CommonUnregisterHook(string $ident)
     {
-        if ($this->IsStrictModule()) {
-            $this->LegacyUnregisterHook($ident);
-            $path = $this->HookPath($ident);
-            $ret = parent::UnregisterHook($path);
-            $this->SendDebug(__FUNCTION__, 'native hook ' . $path . ' => ' . $this->bool2str($ret), 0);
-            return $ret;
-        }
-        $this->LegacyUnregisterHook($ident);
-        return true;
+        $this->RemoveWebHookControlEntry($ident);
+        $path = $this->HookPath($ident);
+        $ret = parent::UnregisterHook($path);
+        $this->SendDebug(__FUNCTION__, 'native hook ' . $path . ' => ' . $this->bool2str($ret), 0);
+        return $ret;
     }
 
-    // in Destroy(): bei IPSModuleStrict werden native Hooks von Symcon entfernt, hier nur noch Altlasten
+    // in Destroy(): native Hooks entfernt Symcon selbst, hier nur noch Einträge der WebHook Control
     private function CommonCleanupHook()
     {
-        $this->LegacyCleanupHook();
+        $this->CleanupWebHookControlEntries();
     }
 
     private function GetMimeType(string $extension)
@@ -488,58 +433,8 @@ trait StubsCommonLib
         return $dir;
     }
 
-    private function OAuthIsUsed(string $ident)
-    {
-        $this->SendDebug(__FUNCTION__, 'ident=' . $ident, 0);
-        $used = false;
-        $ids = (array) IPS_GetInstanceListByModuleID('{F99BF07D-CECA-438B-A497-E4B55F139D37}'); // WebOAuth Control
-        if (count($ids) > 0) {
-            $clientID = json_decode(IPS_GetProperty($ids[0], 'ClientIDs'), true);
-            foreach ($clientID as $clientID) {
-                if ($clientID['ClientID'] == $ident) {
-                    if ($clientID['TargetID'] != $this->InstanceID) {
-                        $used = true;
-                    }
-                    break;
-                }
-            }
-        }
-        $this->SendDebug(__FUNCTION__, 'used=' . $this->bool2str($used), 0);
-        return $used;
-    }
-
-    private function LegacyRegisterOAuth(string $ident)
-    {
-        $this->SendDebug(__FUNCTION__, 'ident=' . $ident, 0);
-        $ids = (array) IPS_GetInstanceListByModuleID('{F99BF07D-CECA-438B-A497-E4B55F139D37}'); // WebOAuth Control
-        if (count($ids) > 0) {
-            $clientIDs = json_decode(IPS_GetProperty($ids[0], 'ClientIDs'), true);
-            $found = false;
-            foreach ($clientIDs as $index => $clientID) {
-                if ($clientID['ClientID'] == $ident) {
-                    if ($clientID['TargetID'] != $this->InstanceID) {
-                        $this->SendDebug(__FUNCTION__, 'already exists with foreign TargetID ' . $clientID['TargetID'] . ', overwrite with ' . $this->InstanceID, 0);
-                        $clientID['TargetID'] = $this->InstanceID;
-                    } else {
-                        $this->SendDebug(__FUNCTION__, 'already exists with correct TargetID ' . $this->InstanceID, 0);
-                    }
-                    $clientIDs[$index]['TargetID'] = $this->InstanceID;
-                    $found = true;
-                }
-            }
-            if ($found == false) {
-                $clientIDs[] = [
-                    'ClientID' => $ident,
-                    'TargetID' => $this->InstanceID
-                ];
-                $this->SendDebug(__FUNCTION__, 'not found, create with TargetID ' . $this->InstanceID, 0);
-            }
-            IPS_SetProperty($ids[0], 'ClientIDs', json_encode($clientIDs));
-            IPS_ApplyChanges($ids[0]);
-        }
-    }
-
-    private function LegacyUnregisterOAuth(string $ident)
+    // Einträge der WebOAuth Control (aus der Zeit vor IPSModuleStrict) aufräumen, wie bei den Hooks
+    private function RemoveWebOAuthControlEntry(string $ident)
     {
         $this->SendDebug(__FUNCTION__, 'ident=' . $ident, 0);
         $ids = (array) IPS_GetInstanceListByModuleID('{F99BF07D-CECA-438B-A497-E4B55F139D37}'); // WebOAuth Control
@@ -565,7 +460,7 @@ trait StubsCommonLib
         }
     }
 
-    private function LegacyCleanupOAuth()
+    private function CleanupWebOAuthControlEntries()
     {
         $this->SendDebug(__FUNCTION__, '', 0);
         $ids = (array) IPS_GetInstanceListByModuleID('{F99BF07D-CECA-438B-A497-E4B55F139D37}'); // WebOAuth Control
@@ -590,32 +485,24 @@ trait StubsCommonLib
 
     private function CommonRegisterOAuth(string $ident)
     {
-        if ($this->IsStrictModule()) {
-            $this->LegacyUnregisterOAuth($ident);
-            $ret = parent::RegisterOAuth($ident);
-            $this->SendDebug(__FUNCTION__, 'native oauth ' . $ident . ' => ' . $this->bool2str($ret), 0);
-            return $ret;
-        }
-        $this->LegacyRegisterOAuth($ident);
-        return true;
+        $this->RemoveWebOAuthControlEntry($ident);
+        $ret = parent::RegisterOAuth($ident);
+        $this->SendDebug(__FUNCTION__, 'native oauth ' . $ident . ' => ' . $this->bool2str($ret), 0);
+        return $ret;
     }
 
     private function CommonUnregisterOAuth(string $ident)
     {
-        if ($this->IsStrictModule()) {
-            $this->LegacyUnregisterOAuth($ident);
-            $ret = parent::UnregisterOAuth($ident);
-            $this->SendDebug(__FUNCTION__, 'native oauth ' . $ident . ' => ' . $this->bool2str($ret), 0);
-            return $ret;
-        }
-        $this->LegacyUnregisterOAuth($ident);
-        return true;
+        $this->RemoveWebOAuthControlEntry($ident);
+        $ret = parent::UnregisterOAuth($ident);
+        $this->SendDebug(__FUNCTION__, 'native oauth ' . $ident . ' => ' . $this->bool2str($ret), 0);
+        return $ret;
     }
 
-    // in Destroy(): bei IPSModuleStrict werden native OAuth-Handler von Symcon entfernt, hier nur noch Altlasten
+    // in Destroy(): native OAuth-Handler entfernt Symcon selbst, hier nur noch Einträge der WebOAuth Control
     private function CommonCleanupOAuth()
     {
-        $this->LegacyCleanupOAuth();
+        $this->CleanupWebOAuthControlEntries();
     }
 
     // liefert den OAuth-state für den Login-Link (Parameter "state" der authorize-URL);
@@ -664,10 +551,9 @@ trait StubsCommonLib
         $this->SetBuffer('OAuthState', '');
     }
 
-    // Datenfluss (SendDataToParent/ForwardData, SendDataToChildren/ReceiveData) bei IPSModuleStrict:
+    // Datenfluss (SendDataToParent/ForwardData, SendDataToChildren/ReceiveData) unter IPSModuleStrict:
     //   die Felder "Buffer" und "Payload" sowie der Rückgabewert von ForwardData() sind immer HEX-kodiert –
     //   Symcon-I/Os (Socket, UDP, MQTT …) erwarten das, eigene Module halten sich der Einheitlichkeit halber daran.
-    //   Bei IPSModule bleibt alles unverändert (Kodierung wie bisher im Modul).
     private static $DataFlowHexFields = ['Buffer', 'Payload'];
 
     private function IsHexString(string $s)
@@ -687,11 +573,9 @@ trait StubsCommonLib
     // Datenpaket (Array) für SendDataToParent()/SendDataToChildren() kodieren
     private function DataFlowEncode(array $data)
     {
-        if ($this->IsStrictModule()) {
-            foreach (self::$DataFlowHexFields as $fld) {
-                if (isset($data[$fld]) && is_string($data[$fld])) {
-                    $data[$fld] = bin2hex($data[$fld]);
-                }
+        foreach (self::$DataFlowHexFields as $fld) {
+            if (isset($data[$fld]) && is_string($data[$fld])) {
+                $data[$fld] = bin2hex($data[$fld]);
             }
         }
         return (string) json_encode($data);
@@ -705,15 +589,13 @@ trait StubsCommonLib
             $this->SendDebug(__FUNCTION__, 'invalid json, data=' . $this->DataFlowDebugExcerpt($data), 0);
             return false;
         }
-        if ($this->IsStrictModule()) {
-            foreach (self::$DataFlowHexFields as $fld) {
-                if (isset($jdata[$fld]) && is_string($jdata[$fld])) {
-                    if ($this->IsHexString($jdata[$fld]) == false) {
-                        $this->SendDebug(__FUNCTION__, 'field "' . $fld . '" is not hex-encoded, data=' . $this->DataFlowDebugExcerpt($data), 0);
-                        return false;
-                    }
-                    $jdata[$fld] = (string) hex2bin($jdata[$fld]);
+        foreach (self::$DataFlowHexFields as $fld) {
+            if (isset($jdata[$fld]) && is_string($jdata[$fld])) {
+                if ($this->IsHexString($jdata[$fld]) == false) {
+                    $this->SendDebug(__FUNCTION__, 'field "' . $fld . '" is not hex-encoded, data=' . $this->DataFlowDebugExcerpt($data), 0);
+                    return false;
                 }
+                $jdata[$fld] = (string) hex2bin($jdata[$fld]);
             }
         }
         return $jdata;
@@ -722,13 +604,13 @@ trait StubsCommonLib
     // Rückgabewert von ForwardData() kodieren
     private function DataFlowEncodeResult(string $result)
     {
-        return $this->IsStrictModule() ? bin2hex($result) : $result;
+        return bin2hex($result);
     }
 
     // Rückgabewert von SendDataToParent() dekodieren; false bleibt false (Fehler beim Senden), ebenso ungültiges HEX
     private function DataFlowDecodeResult($result)
     {
-        if ($result === false || is_string($result) == false || $this->IsStrictModule() == false) {
+        if ($result === false || is_string($result) == false) {
             return $result;
         }
         if ($this->IsHexString($result) == false) {
@@ -1268,7 +1150,7 @@ trait StubsCommonLib
         return $s;
     }
 
-    public function Translate($text): string
+    public function Translate(string $text): string
     {
         if ($text == '') {
             return $text;
@@ -2113,18 +1995,18 @@ trait StubsCommonLib
 
     // wie MaintainVariable(), zusätzlich $withAction: das Modul setzt für diese Variable (eventuell) eine Aktion
     // MaintainVariable() mit Erfolgsmeldung: true, wenn die Variable angelegt/angepasst bzw. gelöscht wurde.
-    //   Fehler werden an der Warnung erkannt, denn IPSModuleStrict liefert nur, ob die Variable neu angelegt wurde
-    //   (IPSModule: Variablen-ID bzw. false); Fehlertext in $errmsg
+    //   Fehler werden an der Warnung erkannt, denn MaintainVariable() liefert nur, ob die Variable neu angelegt wurde;
+    //   Fehlertext in $errmsg
     private function MaintainVariableChecked(string $ident, string $name, int $varType, $presentation, int $position, bool $keep, ?string &$errmsg = null)
     {
         error_clear_last();
-        $r = @$this->MaintainVariable($ident, $name, $varType, $presentation, $position, $keep);
+        @$this->MaintainVariable($ident, $name, $varType, $presentation, $position, $keep);
         $err = error_get_last();
         $errmsg = (string) ($err['message'] ?? '');
         if ($err !== null) {
             return false;
         }
-        return $this->IsStrictModule() ? true : $r !== false;
+        return true;
     }
 
     private function CommonMaintainVariable(string $ident, string $name, int $varType, string $profile, int $position, bool $keep, bool $withAction = false)
