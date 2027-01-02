@@ -138,6 +138,16 @@
 			"__actions: ClearApiCallStats__": "",
 			"Clear API call statistics": "API-Aufrufstatistik löschen",
 
+			"__function: Observations__": "",
+			"Collect occurring values": "Auftretende Werte sammeln",
+			"Collected values": "Gesammelte Werte",
+			"Show collected values": "Gesammelte Werte anzeigen",
+			"Clear collected values": "Gesammelte Werte löschen",
+			"Really clear the collected values?": "Gesammelte Werte wirklich löschen?",
+			"discarded because of the upper limit": "wegen der Obergrenze verworfen",
+			"previously": "vorher",
+			"last": "zuletzt",
+
 			"__actions: GetRefreshDataCacheFormAction__": "",
 			"To avoid API limitations, configurator data is requested only every ${expires_in} (last: ${tstamp})":
 				"Zur Vermeidung von API-Limitierungen werden Konfigurator-Daten nur alle ${expires_in} (zuletzt: ${tstamp}) abgefragt",

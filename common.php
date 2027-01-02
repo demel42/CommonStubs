@@ -1653,7 +1653,7 @@ trait StubsCommonLib
         return is_array($cfg) && array_key_exists($name, $cfg);
     }
 
-    // Formular-Elemente: Panel „Protokollierung und Debug“ – Properties 'log_no_parent' und 'collectApiCallStats'
+    // Formular-Elemente: Panel „Protokollierung und Debug“ – Properties 'log_no_parent', 'collectApiCallStats' und 'collectObservations'
     // (soweit vorhanden) sowie optional die Schalter zu MaskSecrets(); liefert [] oder [ <Panel> ]
     // Formular: verdecktes Feld (PasswordTextBox) mit Schaltfläche „einblenden“/„ausblenden“ – eingeblendet wird an derselben Stelle
     //   ein Textfeld <name>_plain mit demselben Inhalt; bei jeder Eingabe wird das jeweils andere Feld nachgezogen (auch ungespeichert),
@@ -1735,6 +1735,18 @@ trait StubsCommonLib
             $item = $this->GetApiCallStatsFormItem();
             $item['name'] = 'ApiCallStats_buttons';
             $item['visible'] = $this->ReadPropertyBoolean('collectApiCallStats');
+            $items[] = $item;
+        }
+
+        if ($this->HasInstanceProperty('collectObservations')) {
+            $items[] = [
+                'type'    => 'CheckBox',
+                'name'    => 'collectObservations',
+                'caption' => 'Collect occurring values',
+            ];
+            $item = $this->GetObservationsFormItem();
+            $item['name'] = 'Observations_buttons';
+            $item['visible'] = $this->ReadPropertyBoolean('collectObservations');
             $items[] = $item;
         }
 
@@ -3417,6 +3429,14 @@ trait StubsCommonLib
                 $this->ClearApiCallStats();
                 $r = true;
                 break;
+            case 'ShowObservations':
+                $this->ShowObservations();
+                $r = true;
+                break;
+            case 'ClearObservations':
+                $this->ClearObservations();
+                $r = true;
+                break;
             case 'RefreshDataCache':
                 $this->RefreshDataCache();
                 $r = true;
@@ -4615,6 +4635,196 @@ trait StubsCommonLib
             'limits'  => (array) $this->GetArrayElem($stats, 'limits', []),
         ];
         $this->WriteApiCallStats($stats_new);
+    }
+    // Gesammelte Werte: Property 'collectObservations' (Schalter) und Mediendatei 'Observations' (JSON). Jede Kombination aus
+    //   Gruppe und Schlüssel steht nur einmal darin, mit den zuletzt gesehenen Daten, Anzahl, erstem und letztem Auftreten.
+    //   Liefert derselbe Schlüssel andere Daten, kommen die bisherigen mit dem Zeitpunkt ihres letzten Auftretens nach 'history'
+    //   (höchstens 5). Über $maxEntries Einträgen fallen die am längsten nicht mehr gesehenen weg ('dropped' zählt mit).
+    //   Aufruf im Modul: in ApplyChanges() MaintainObservations($vpos++), beim Auftreten CollectObservation(…)
+    private function MaintainObservations(int $position): void
+    {
+        $this->MaintainMedia('Observations', $this->Translate('Collected values'), MEDIATYPE_DOCUMENT, '.txt', false, $position, $this->ReadPropertyBoolean('collectObservations'));
+    }
+
+    private function CollectObservation(string $group, array $key, array $data): void
+    {
+        $this->CollectObservations([[$group, $key, $data]]);
+    }
+
+    // $items: Liste von [ <Gruppe>, <Schlüssel>, <Daten> ] – mehrere Werte mit einem Schreibzugriff
+    private function CollectObservations(array $items): void
+    {
+        if ($items == [] || $this->ReadPropertyBoolean('collectObservations') == false) {
+            return;
+        }
+        @$mediaID = $this->GetIDForIdent('Observations');
+        if ($mediaID == false) {
+            return;
+        }
+        $obs = $this->ObservationsMerge($this->ReadObservations(), $items, time());
+        $this->WriteObservations($obs);
+    }
+
+    private function ReadObservations(): array
+    {
+        $obs = [
+            'since'   => 0,
+            'dropped' => 0,
+            'entries' => [],
+        ];
+        $s = $this->GetMediaContent('Observations');
+        if ($s != false) {
+            $j = @json_decode((string) $s, true);
+            if (is_array($j)) {
+                $obs = array_merge($obs, $j);
+            }
+        }
+        return $obs;
+    }
+
+    private function WriteObservations(array $obs): void
+    {
+        $s = json_encode($obs, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->SetMediaContent('Observations', (string) $s);
+    }
+
+    private function ObservationsMerge(array $obs, array $items, int $now, int $maxEntries = 500): array
+    {
+        if (($obs['since'] ?? 0) == 0) {
+            $obs['since'] = $now;
+        }
+        $entries = (array) ($obs['entries'] ?? []);
+        foreach ($items as $item) {
+            $group = (string) ($item[0] ?? '');
+            $key = (array) ($item[1] ?? []);
+            $data = (array) ($item[2] ?? []);
+            ksort($key);
+            ksort($data);
+            $id = $group . ' ' . json_encode($key, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (isset($entries[$id]) == false) {
+                $entries[$id] = [
+                    'group'   => $group,
+                    'key'     => $key,
+                    'data'    => $data,
+                    'count'   => 0,
+                    'first'   => $now,
+                    'last'    => $now,
+                    'history' => [],
+                ];
+            } elseif ($entries[$id]['data'] !== $data) {
+                $history = (array) ($entries[$id]['history'] ?? []);
+                $history[] = [
+                    'data' => $entries[$id]['data'],
+                    'last' => $entries[$id]['last'],
+                ];
+                $entries[$id]['history'] = array_slice($history, -5);
+                $entries[$id]['data'] = $data;
+            }
+            $entries[$id]['count']++;
+            $entries[$id]['last'] = $now;
+        }
+        if (count($entries) > $maxEntries) {
+            uasort($entries, function ($a, $b)
+            {
+                return $a['last'] <=> $b['last'];
+            });
+            $n = count($entries) - $maxEntries;
+            $entries = array_slice($entries, $n, null, true);
+            $obs['dropped'] = (int) ($obs['dropped'] ?? 0) + $n;
+        }
+        $obs['entries'] = $entries;
+        return $obs;
+    }
+
+    private function ObservationsValues(array $values, bool $quote): string
+    {
+        $s = [];
+        foreach ($values as $k => $v) {
+            if (is_string($v) && $quote == false) {
+                $s[] = $k . '=' . $v;
+            } else {
+                $s[] = $k . '=' . json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+        }
+        return implode(', ', $s);
+    }
+
+    // Übersicht als Text (Popup); exakt und vollständig steht alles in der Mediendatei
+    private function ObservationsText(array $obs): string
+    {
+        $entries = (array) ($obs['entries'] ?? []);
+        if ($entries == []) {
+            return $this->Translate('no collected data');
+        }
+        uasort($entries, function ($a, $b)
+        {
+            $r = strcmp($a['group'], $b['group']);
+            if ($r == 0) {
+                $r = strnatcmp(json_encode($a['key']), json_encode($b['key']));
+            }
+            return $r;
+        });
+
+        $fmt = 'd.m.y H:i';
+        $msg = $this->Translate('Collected values');
+        if (($obs['since'] ?? 0) > 0) {
+            $msg .= ' (' . $this->Translate('since') . ' ' . date($fmt, (int) $obs['since']) . ')';
+        }
+        $msg .= PHP_EOL;
+        if (($obs['dropped'] ?? 0) > 0) {
+            $msg .= $this->Translate('discarded because of the upper limit') . ': ' . $obs['dropped'] . PHP_EOL;
+        }
+        $group = null;
+        foreach ($entries as $e) {
+            if ($e['group'] !== $group) {
+                $group = $e['group'];
+                $msg .= PHP_EOL . $group . PHP_EOL;
+            }
+            $msg .= '- ' . $this->ObservationsValues((array) $e['key'], false) . ': ' . $this->ObservationsValues((array) $e['data'], true);
+            $msg .= ' (' . $e['count'] . 'x, ' . date($fmt, (int) $e['first']);
+            if ($e['last'] != $e['first']) {
+                $msg .= ' … ' . date($fmt, (int) $e['last']);
+            }
+            $msg .= ')' . PHP_EOL;
+            foreach ((array) ($e['history'] ?? []) as $h) {
+                $msg .= '  ' . $this->Translate('previously') . ': ' . $this->ObservationsValues((array) $h['data'], true) . ' (' . $this->Translate('last') . ' ' . date($fmt, (int) $h['last']) . ')' . PHP_EOL;
+            }
+        }
+        return $msg;
+    }
+
+    private function ShowObservations(): void
+    {
+        $this->PopupMessage($this->ObservationsText($this->ReadObservations()));
+    }
+
+    private function ClearObservations(): void
+    {
+        $this->WriteObservations([
+            'since'   => time(),
+            'dropped' => 0,
+            'entries' => [],
+        ]);
+    }
+
+    private function GetObservationsFormItem(): array
+    {
+        return [
+            'type'    => 'RowLayout',
+            'items'   => [
+                [
+                    'type'    => 'Button',
+                    'caption' => 'Show collected values',
+                    'onClick' => 'IPS_RequestAction($id, "ShowObservations", "");'
+                ],
+                [
+                    'type'    => 'Button',
+                    'caption' => 'Clear collected values',
+                    'confirm' => 'Really clear the collected values?',
+                    'onClick' => 'IPS_RequestAction($id, "ClearObservations", "");'
+                ],
+            ],
+        ];
     }
 
     private function SetupDataCache(int $expires_in)
